@@ -4,7 +4,8 @@ Ultra-lightweight (~3–4 MB RAM, 0% idle CPU) always-on-top clock, keyboard lay
 
 Designed to keep the current time, active keyboard layout, and countdown timers visible when the top panel is hidden or covered — especially handy on multi-monitor setups, during focus sessions, or on top of games.
 
-<img width="1053" height="656" alt="XClock Tiny Screenshot" src="https://github.com/user-attachments/assets/6953cc3b-94b5-4251-9671-dba7b0c27c22" />
+<img alt="Screenshot From 2026-12-20 14-04-12" src="https://github.com/user-attachments/assets/ee13288b-73ec-4be3-b838-d1df6f3e2765" />
+<img alt="Screenshot From 2026-12-20 16-51-56" src="https://github.com/user-attachments/assets/ec17af79-b2de-4905-91f5-a0bac152dd8f" />
 
 ## Features
 

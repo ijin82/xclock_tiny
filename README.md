@@ -1,6 +1,6 @@
 # XClock Tiny
 
-Ultra-lightweight (~1 MB RAM, 0% idle CPU) always-on-top clock and keyboard layout overlay for **GNOME Wayland** (tested on GNOME 48, running via XWayland).
+Ultra-lightweight (~3 MB RAM, 0% idle CPU) always-on-top clock and keyboard layout overlay for **GNOME Wayland** (tested on GNOME 48, running via XWayland).
 
 Designed to keep the current time and active keyboard layout visible when the top panel is hidden or covered — especially handy on multi-monitor setups or on top of games.
 
@@ -8,7 +8,7 @@ Designed to keep the current time and active keyboard layout visible when the to
 
 ## Features
 
-- **Minimal footprint:** ~1 MB memory usage, pure C + X11/Xft/XRender/Fontconfig (no GTK/Qt toolkits).
+- **Minimal footprint:** ~3 MB memory usage (+ ~0.5 MB for `gsettings monitor` while the layout indicator is enabled), pure C + X11/Xft/XRender/Fontconfig (no GTK/Qt toolkits).
 - **Zero-overhead event loop:** sleeps via `poll()` between minute ticks and listens to a single persistent `gsettings monitor` stream for instant (<1 ms) keyboard layout updates.
 - **Seamless GNOME Wayland integration:**
   - Automatically stays **Always on Top** and **Visible on All Workspaces** (no manual `Alt+Space` setup).

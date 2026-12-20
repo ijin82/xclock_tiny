@@ -111,18 +111,18 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ## Phase 8: Countdown Timer Engine & Floating Timer Windows
 
-- [ ] **Multi-timer engine inside the single `xclock_tiny` process (`src/timer.c` / `src/timer.h`)**
+- [x] **Multi-timer engine inside the single `xclock_tiny` process (`src/timer.c` / `src/timer.h`)**
   - Support up to **10 simultaneous floating countdown timer pills** (`MAX_ACTIVE_TIMERS = 10`) driven by `CLOCK_MONOTONIC` inside the main `poll()` loop.
   - Keep `--click-through` (`-c`) scoped exclusively to the main clock window so timer pills always remain draggable (LMB) and controllable (RMB).
   - Stack new timer windows neatly below the main clock (or restore per-preset saved coordinates when available).
-- [ ] **Timer pill display formatting (`Show Seconds` & `Show Name`)**
+- [x] **Timer pill display formatting (`Show Seconds` & `Show Name`)**
   - Hide the preset name on the timer pill by default; display it only if `show_name` is explicitly enabled for that preset.
   - When **`Show Seconds` is On**: format `< 1 hour` as `MM:SS` (`05:00`) and `>= 1 hour` as `HH:MM:SS` (`01:00:00`), waking `poll()` once per second.
   - When **`Show Seconds` is Off**: format as minute-granularity `HH:MM` (`00:40` → `00:39` → ... → `00:01` → `00:00`, ceil-rounded to whole minutes) so digits do not tick every second during deep focus work.
-- [ ] **Calm electronic-alarm expiration (`00:00`) + overtime counter & notifications**
+- [x] **Calm electronic-alarm expiration (`00:00`) + overtime counter & notifications**
   - On reaching `00:00`, switch the pill to a calm alarm state: `#000000` black background with `#ff4d4d` red digits pulsing every **1.5 seconds** while counting **overtime upward** (`+00:01`, `+00:02`, ...).
   - Optionally send a localized GNOME desktop notification (preset name or custom message) via non-blocking `gdbus` / `notify-send` with zero extra library dependencies.
-- [ ] **Right-click context menu on active timer pills**
+- [x] **Right-click context menu on active timer pills**
   - `Pause` / `Resume`
   - `Restart`
   - `Timer Settings...`

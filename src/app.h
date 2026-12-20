@@ -23,6 +23,9 @@
 #define MIN_OPACITY_PCT 10
 #define MAX_OPACITY_PCT 100
 
+#define MAX_ACTIVE_TIMERS 10
+#define MAX_TIMER_PRESETS 32
+
 typedef struct {
     char font_family[128];
     int font_size;
@@ -36,6 +39,20 @@ typedef struct {
     int show_layout;
     UiLang lang;
 } AppConfig;
+
+typedef struct {
+    int id;
+    char name[64];
+    int duration_sec;
+    int show_name;
+    int show_seconds;
+    int notify;
+    char notify_msg[128];
+    VisualStyle style;
+    int has_saved_pos;
+    int saved_x;
+    int saved_y;
+} TimerPreset;
 
 typedef struct {
     int width;

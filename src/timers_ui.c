@@ -36,8 +36,9 @@ enum {
     THIT_NEW_PRESET,
     THIT_CLOSE_BTN,
     THIT_ROW_START_BASE = 100,
-    THIT_ROW_COPY_BASE  = 200,
-    THIT_ROW_DEL_BASE   = 300
+    THIT_ROW_EDIT_BASE  = 200,
+    THIT_ROW_COPY_BASE  = 300,
+    THIT_ROW_DEL_BASE   = 400
 };
 
 void timers_dialog_init(TimersDialog *td) {
@@ -68,9 +69,9 @@ static int timers_hit_test(const TimersDialog *td,
     if (point_in_rect(x, y, 250, 48, 36, 34)) return THIT_SS_BOX;
     if (point_in_rect(x, y, 288, 48, 24, 34)) return THIT_SS_INC;
 
-    if (point_in_rect(x, y, 326, 48, 114, 34)) return THIT_QUICK_START;
+    if (point_in_rect(x, y, 326, 48, 134, 34)) return THIT_QUICK_START;
     if (point_in_rect(x, y, 28,  90, 225, 28)) return THIT_QUICK_SEC_TOGGLE;
-    if (point_in_rect(x, y, 286, 90, 154, 28)) return THIT_NEW_PRESET;
+    if (point_in_rect(x, y, 306, 90, 154, 28)) return THIT_NEW_PRESET;
 
     for (int r = 0; r < PRESET_VISIBLE_ROWS; r++) {
         int idx = td->scroll + r;
@@ -78,18 +79,21 @@ static int timers_hit_test(const TimersDialog *td,
             break;
         }
         int ry = PRESET_ROW_Y0 + r * PRESET_ROW_STEP;
-        if (point_in_rect(x, y, 268, ry + 6, 68, 28)) {
+        if (point_in_rect(x, y, 240, ry + 6, 64, 28)) {
             return THIT_ROW_START_BASE + r;
         }
-        if (point_in_rect(x, y, 342, ry + 6, 60, 28)) {
+        if (point_in_rect(x, y, 308, ry + 6, 58, 28)) {
+            return THIT_ROW_EDIT_BASE + r;
+        }
+        if (point_in_rect(x, y, 370, ry + 6, 56, 28)) {
             return THIT_ROW_COPY_BASE + r;
         }
-        if (point_in_rect(x, y, 408, ry + 6, 26, 28)) {
+        if (point_in_rect(x, y, 430, ry + 6, 26, 28)) {
             return THIT_ROW_DEL_BASE + r;
         }
     }
 
-    if (point_in_rect(x, y, 352, 396, 100, 32)) return THIT_CLOSE_BTN;
+    if (point_in_rect(x, y, 372, 396, 100, 32)) return THIT_CLOSE_BTN;
     return THIT_NONE;
 }
 
@@ -152,10 +156,9 @@ void render_timers_dialog(Display *d, TimersDialog *td,
 
     // Top Quick Timer card
     canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
-                             16, 14, 436, 114, 10.0f,
+                             16, 14, 456, 114, 10.0f,
                              card_bg, 1.0f, 1, card_border);
 
-    // HH / MM / SS steppers & boxes
     int gx[3] = {28, 126, 224};
     int dec_hits[3] = {THIT_HH_DEC, THIT_MM_DEC, THIT_SS_DEC};
     int box_hits[3] = {THIT_HH_BOX, THIT_MM_BOX, THIT_SS_BOX};
@@ -177,15 +180,13 @@ void render_timers_dialog(Display *d, TimersDialog *td,
             1.0f, 1, btn_border);
     }
 
-    // Quick Start button
     int can_start = (quick_total_seconds(td) > 0);
     uint32_t qstart_col = !can_start
                               ? 0x3b3b44U
                               : (td->hover_id == THIT_QUICK_START ? accent_hover : accent);
     canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
-                             326, 48, 114, 34, 7.0f, qstart_col, 1.0f, 0, 0);
+                             326, 48, 134, 34, 7.0f, qstart_col, 1.0f, 0, 0);
 
-    // Quick Show Seconds toggle switch
     uint32_t sw_col = td->quick_show_sec ? accent : 0x464650U;
     canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
                              198, 92, 48, 24, 12.0f, sw_col, 1.0f, 0, 0);
@@ -193,10 +194,9 @@ void render_timers_dialog(Display *d, TimersDialog *td,
     canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
                              knob_x, 95, 18, 18, 9.0f, 0xffffffU, 1.0f, 0, 0);
 
-    // + New Preset button
     int can_add = (can_start && presets->count < MAX_TIMER_PRESETS);
     canvas_draw_rounded_rect(
-        td->canvas, TIMERS_W, TIMERS_H, 286, 90, 154, 28, 7.0f,
+        td->canvas, TIMERS_W, TIMERS_H, 306, 90, 154, 28, 7.0f,
         !can_add ? 0x2c2c32U : (td->hover_id == THIT_NEW_PRESET ? btn_hover : btn_bg),
         1.0f, 1, btn_border);
 
@@ -210,10 +210,9 @@ void render_timers_dialog(Display *d, TimersDialog *td,
         int ry = PRESET_ROW_Y0 + r * PRESET_ROW_STEP;
 
         canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
-                                 16, ry, 426, PRESET_ROW_H, 8.0f,
+                                 16, ry, 446, PRESET_ROW_H, 8.0f,
                                  card_bg, 1.0f, 1, card_border);
 
-        // Color badge showing preset's background + text color
         canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
                                  26, ry + 9, 20, 22, 6.0f,
                                  hex_to_rgb_u32(p->style.bg_color),
@@ -223,25 +222,29 @@ void render_timers_dialog(Display *d, TimersDialog *td,
                                  hex_to_rgb_u32(p->style.text_color),
                                  1.0f, 0, 0);
 
-        // Row action buttons: Start, Copy, Delete
+        // Start, Edit, Copy, Delete buttons
         canvas_draw_rounded_rect(
-            td->canvas, TIMERS_W, TIMERS_H, 268, ry + 6, 68, 28, 6.0f,
+            td->canvas, TIMERS_W, TIMERS_H, 240, ry + 6, 64, 28, 6.0f,
             td->hover_id == THIT_ROW_START_BASE + r ? accent_hover : accent,
             1.0f, 0, 0);
 
         canvas_draw_rounded_rect(
-            td->canvas, TIMERS_W, TIMERS_H, 342, ry + 6, 60, 28, 6.0f,
+            td->canvas, TIMERS_W, TIMERS_H, 308, ry + 6, 58, 28, 6.0f,
+            td->hover_id == THIT_ROW_EDIT_BASE + r ? btn_hover : btn_bg,
+            1.0f, 1, btn_border);
+
+        canvas_draw_rounded_rect(
+            td->canvas, TIMERS_W, TIMERS_H, 370, ry + 6, 56, 28, 6.0f,
             td->hover_id == THIT_ROW_COPY_BASE + r ? btn_hover : btn_bg,
             1.0f, 1, btn_border);
 
         int del_hov = (td->hover_id == THIT_ROW_DEL_BASE + r);
         canvas_draw_rounded_rect(
-            td->canvas, TIMERS_W, TIMERS_H, 408, ry + 6, 26, 28, 6.0f,
+            td->canvas, TIMERS_W, TIMERS_H, 430, ry + 6, 26, 28, 6.0f,
             del_hov ? danger_hover : btn_bg,
             1.0f, del_hov ? 0 : 1, btn_border);
     }
 
-    // Scrollbar thumb when preset count exceeds visible rows
     if (presets->count > PRESET_VISIBLE_ROWS) {
         int track_h = PRESET_VISIBLE_ROWS * PRESET_ROW_STEP - 6;
         int thumb_h = (track_h * PRESET_VISIBLE_ROWS) / presets->count;
@@ -249,20 +252,18 @@ void render_timers_dialog(Display *d, TimersDialog *td,
         int max_sc = presets->count - PRESET_VISIBLE_ROWS;
         int thumb_y = PRESET_ROW_Y0 + ((track_h - thumb_h) * td->scroll) / max_sc;
         canvas_draw_rounded_rect(td->canvas, TIMERS_W, TIMERS_H,
-                                 447, thumb_y, 5, thumb_h, 2.5f,
+                                 467, thumb_y, 5, thumb_h, 2.5f,
                                  0x70707cU, 1.0f, 0, 0);
     }
 
-    // Bottom Close button
     canvas_draw_rounded_rect(
-        td->canvas, TIMERS_W, TIMERS_H, 352, 396, 100, 32, 7.0f,
+        td->canvas, TIMERS_W, TIMERS_H, 372, 396, 100, 32, 7.0f,
         td->hover_id == THIT_CLOSE_BTN ? btn_hover : btn_bg,
         1.0f, 1, btn_border);
 
     blit_rgb_canvas(d, td->pix, td->gc, td->visual, td->depth,
                     td->canvas, TIMERS_W, TIMERS_H);
 
-    // Draw Xft labels
     draw_truncated_text(d, td->draw, &td->col_text, td->font_bold,
                         28, 20, 260, 24, tr(lang, STR_QUICK_TIMER));
 
@@ -287,26 +288,24 @@ void render_timers_dialog(Display *d, TimersDialog *td,
 
     draw_centered_text(d, td->draw,
                        can_start ? &td->col_text : &td->col_muted,
-                       td->font_bold, 326, 48, 114, 34,
+                       td->font_bold, 326, 48, 134, 34,
                        tr(lang, STR_START));
 
     draw_truncated_text(d, td->draw, &td->col_muted, td->font_ui,
                         28, 90, 166, 28, tr(lang, STR_SHOW_SECONDS));
     draw_centered_text(d, td->draw,
                        can_add ? &td->col_text : &td->col_muted,
-                       td->font_ui, 286, 90, 154, 28,
+                       td->font_ui, 306, 90, 154, 28,
                        tr(lang, STR_NEW_PRESET));
 
-    // Presets section header
     draw_truncated_text(d, td->draw, &td->col_text, td->font_bold,
                         20, 136, 200, 24, tr(lang, STR_PRESETS));
     char cnt_str[24];
     snprintf(cnt_str, sizeof(cnt_str), "%d / %d",
              presets->count, MAX_TIMER_PRESETS);
     draw_centered_text(d, td->draw, &td->col_muted, td->font_ui,
-                       390, 136, 56, 24, cnt_str);
+                       410, 136, 56, 24, cnt_str);
 
-    // Preset row labels
     for (int r = 0; r < PRESET_VISIBLE_ROWS; r++) {
         int idx = td->scroll + r;
         if (idx >= presets->count) {
@@ -320,22 +319,24 @@ void render_timers_dialog(Display *d, TimersDialog *td,
         const char *disp_name = (p->name[0] != '\0') ? p->name : dur_s;
 
         draw_truncated_text(d, td->draw, &td->col_text, td->font_bold,
-                            54, ry, 126, PRESET_ROW_H, disp_name);
+                            54, ry, 108, PRESET_ROW_H, disp_name);
         draw_truncated_text(d, td->draw, &td->col_muted, td->font_mono,
-                            186, ry, 78, PRESET_ROW_H, dur_s);
+                            166, ry, 70, PRESET_ROW_H, dur_s);
 
         draw_centered_text(d, td->draw, &td->col_text, td->font_bold,
-                           268, ry + 6, 68, 28, tr(lang, STR_START));
+                           240, ry + 6, 64, 28, tr(lang, STR_START));
         draw_centered_text(d, td->draw, &td->col_text, td->font_ui,
-                           342, ry + 6, 60, 28, tr(lang, STR_COPY));
+                           308, ry + 6, 58, 28, tr(lang, STR_EDIT));
+        draw_centered_text(d, td->draw, &td->col_text, td->font_ui,
+                           370, ry + 6, 56, 28, tr(lang, STR_COPY));
         draw_centered_text(d, td->draw, &td->col_text, td->font_bold,
-                           408, ry + 6, 26, 28, "\xc3\x97"); // UTF-8 '×'
+                           430, ry + 6, 26, 28, "\xc3\x97");
     }
 
     draw_truncated_text(d, td->draw, &td->col_muted, td->font_ui,
-                        20, 396, 324, 32, tr(lang, STR_TIMERS_HINT));
+                        20, 396, 344, 32, tr(lang, STR_TIMERS_HINT));
     draw_centered_text(d, td->draw, &td->col_text, td->font_bold,
-                       352, 396, 100, 32, tr(lang, STR_CLOSE));
+                       372, 396, 100, 32, tr(lang, STR_CLOSE));
 
     XCopyArea(d, td->pix, td->win, td->gc, 0, 0, TIMERS_W, TIMERS_H, 0, 0);
     XFlush(d);
@@ -538,7 +539,9 @@ int timers_dialog_handle_event(Display *d, TimersDialog *td,
                                const AppConfig *clock_cfg,
                                TimerPresetList *presets,
                                const XEvent *orig_ev,
-                               TimerPreset *out_launch_preset) {
+                               TimerPreset *out_launch_preset,
+                               int *out_preset_id) {
+    *out_preset_id = 0;
     if (td->win == None) {
         return TIMERS_ACT_NONE;
     }
@@ -640,6 +643,13 @@ int timers_dialog_handle_event(Display *d, TimersDialog *td,
                 *out_launch_preset = presets->items[idx];
                 act |= TIMERS_ACT_START_TIMER;
             }
+        } else if (hit >= THIT_ROW_EDIT_BASE &&
+                   hit < THIT_ROW_EDIT_BASE + PRESET_VISIBLE_ROWS) {
+            int idx = td->scroll + (hit - THIT_ROW_EDIT_BASE);
+            if (idx >= 0 && idx < presets->count) {
+                *out_preset_id = presets->items[idx].id;
+                act |= TIMERS_ACT_EDIT_PRESET;
+            }
         } else if (hit >= THIT_ROW_COPY_BASE &&
                    hit < THIT_ROW_COPY_BASE + PRESET_VISIBLE_ROWS) {
             int idx = td->scroll + (hit - THIT_ROW_COPY_BASE);
@@ -648,7 +658,6 @@ int timers_dialog_handle_event(Display *d, TimersDialog *td,
                 TimerPreset copy = presets->items[idx];
                 copy.id = presets->next_id++;
                 copy.has_saved_pos = 0;
-                // Insert right after the duplicated preset
                 for (int j = presets->count; j > idx + 1; j--) {
                     presets->items[j] = presets->items[j - 1];
                 }
@@ -660,13 +669,14 @@ int timers_dialog_handle_event(Display *d, TimersDialog *td,
                    hit < THIT_ROW_DEL_BASE + PRESET_VISIBLE_ROWS) {
             int idx = td->scroll + (hit - THIT_ROW_DEL_BASE);
             if (idx >= 0 && idx < presets->count) {
+                *out_preset_id = presets->items[idx].id;
                 for (int j = idx; j < presets->count - 1; j++) {
                     presets->items[j] = presets->items[j + 1];
                 }
                 presets->count--;
                 clamp_scroll(td, presets->count);
                 td->hover_id = THIT_NONE;
-                act |= TIMERS_ACT_PRESETS_DIRTY;
+                act |= TIMERS_ACT_PRESETS_DIRTY | TIMERS_ACT_DELETED_PRESET;
             }
         } else if (hit == THIT_CLOSE_BTN) {
             close_timers_dialog(d, td);

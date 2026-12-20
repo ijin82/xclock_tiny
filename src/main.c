@@ -9,11 +9,13 @@
 #include "render.h"
 #include "settings_ui.h"
 #include "timer.h"
+#include "timer_settings_ui.h"
 #include "timers_ui.h"
 
 #include <fcntl.h>
 #include <getopt.h>
 #include <limits.h>
+#include <locale.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -254,6 +256,9 @@ int main(int argc, char **argv) {
     char pid_path[PATH_MAX] = "";
     int lock_fd = acquire_instance_lock(pid_path, sizeof(pid_path));
 
+    setlocale(LC_CTYPE, "");
+    XSetLocaleModifiers("");
+
     Display *d = XOpenDisplay(NULL);
     if (!d) {
         fprintf(stderr, "xclock_tiny: cannot open X display\n");
@@ -390,6 +395,9 @@ int main(int argc, char **argv) {
     TimersDialog timers_dlg;
     timers_dialog_init(&timers_dlg);
 
+    TimerSettingsDialog timer_settings;
+    timer_settings_dialog_init(&timer_settings);
+
     TimerManager timers;
     timer_manager_init(&timers);
 
@@ -435,7 +443,15 @@ int main(int argc, char **argv) {
                 (Atom)e.xclient.data.l[0] == atoms.wm_delete) {
                 int tidx = timer_manager_find_window(&timers, e.xclient.window);
                 if (tidx >= 0) {
+                    if (timer_settings.win != None &&
+                        timer_settings.target_preset_id == 0 &&
+                        timer_settings.target_active_idx == tidx) {
+                        close_timer_settings_dialog(d, &timer_settings);
+                    }
                     timer_manager_stop(&timers, tidx);
+                } else if (timer_settings.win != None &&
+                           e.xclient.window == timer_settings.win) {
+                    close_timer_settings_dialog(d, &timer_settings);
                 } else if (timers_dlg.win != None &&
                            e.xclient.window == timers_dlg.win) {
                     close_timers_dialog(d, &timers_dlg);
@@ -487,12 +503,33 @@ int main(int argc, char **argv) {
                             g_running = 0;
                         }
                     } else if (target_id >= 0 &&
-                               target_id < MAX_ACTIVE_TIMERS) {
+                               target_id < MAX_ACTIVE_TIMERS &&
+                               timers.items[target_id].active) {
                         if (selected == 0) {
                             timer_manager_toggle_pause(&timers, target_id);
                         } else if (selected == 1) {
                             timer_manager_restart(&timers, target_id);
                         } else if (selected == 2) {
+                            const ActiveTimer *at = &timers.items[target_id];
+                            const TimerPreset *src = &at->cfg;
+                            int pid = 0;
+                            if (at->preset_id > 0) {
+                                TimerPreset *sp = preset_list_find_by_id(
+                                    &presets, at->preset_id);
+                                if (sp) {
+                                    src = sp;
+                                    pid = sp->id;
+                                }
+                            }
+                            open_timer_settings_dialog(
+                                d, cs.screen, root, &atoms, &timer_settings,
+                                &cfg, src, pid, target_id);
+                        } else if (selected == 3) {
+                            if (timer_settings.win != None &&
+                                timer_settings.target_preset_id == 0 &&
+                                timer_settings.target_active_idx == target_id) {
+                                close_timer_settings_dialog(d, &timer_settings);
+                            }
                             timer_manager_stop(&timers, target_id);
                         }
                     }
@@ -510,6 +547,8 @@ int main(int argc, char **argv) {
                     if (chg & SETTINGS_CHG_LANG) {
                         timers_dialog_update_lang(d, &atoms, &timers_dlg,
                                                   &cfg, &presets);
+                        timer_settings_dialog_update_lang(
+                            d, &atoms, &timer_settings, cfg.lang);
                     }
                     if (chg & SETTINGS_CHG_LAYOUT) {
                         if (cfg.show_layout) {
@@ -539,10 +578,25 @@ int main(int argc, char **argv) {
             // 4. Timers launcher & preset manager dialog events
             if (timers_dlg.win != None && e.xany.window == timers_dlg.win) {
                 TimerPreset launch_p;
-                int tact = timers_dialog_handle_event(d, &timers_dlg, &cfg,
-                                                      &presets, &e, &launch_p);
+                int act_pid = 0;
+                int tact = timers_dialog_handle_event(
+                    d, &timers_dlg, &cfg, &presets, &e, &launch_p, &act_pid);
                 if (tact & TIMERS_ACT_PRESETS_DIRTY) {
                     presets_dirty = 1;
+                }
+                if ((tact & TIMERS_ACT_DELETED_PRESET) && act_pid > 0) {
+                    if (timer_settings.win != None &&
+                        timer_settings.target_preset_id == act_pid) {
+                        close_timer_settings_dialog(d, &timer_settings);
+                    }
+                }
+                if ((tact & TIMERS_ACT_EDIT_PRESET) && act_pid > 0) {
+                    TimerPreset *sp = preset_list_find_by_id(&presets, act_pid);
+                    if (sp) {
+                        open_timer_settings_dialog(d, cs.screen, root, &atoms,
+                                                   &timer_settings, &cfg,
+                                                   sp, sp->id, -1);
+                    }
                 }
                 if (tact & TIMERS_ACT_START_TIMER) {
                     timer_manager_start(&timers, d, cs.screen, root, &atoms,
@@ -554,7 +608,44 @@ int main(int argc, char **argv) {
                 continue;
             }
 
-            // 5. Countdown timer pill window events
+            // 5. Per-preset / per-timer settings dialog events
+            if (timer_settings.win != None &&
+                e.xany.window == timer_settings.win) {
+                int tchg = timer_settings_dialog_handle_event(
+                    d, &timer_settings, &cfg, &e);
+                if (tchg != TSET_CHG_NONE) {
+                    int rfont = (tchg & TSET_CHG_FONT) != 0;
+                    int rcol = (tchg & TSET_CHG_COLOR) != 0;
+
+                    if (timer_settings.target_preset_id > 0) {
+                        TimerPreset *sp = preset_list_find_by_id(
+                            &presets, timer_settings.target_preset_id);
+                        if (sp) {
+                            int hp = sp->has_saved_pos;
+                            int sx = sp->saved_x;
+                            int sy = sp->saved_y;
+                            *sp = timer_settings.working;
+                            sp->has_saved_pos = hp;
+                            sp->saved_x = sx;
+                            sp->saved_y = sy;
+                            presets_dirty = 1;
+                            if (timers_dlg.win != None) {
+                                render_timers_dialog(d, &timers_dlg,
+                                                     &cfg, &presets);
+                            }
+                            timer_manager_apply_preset_update(
+                                &timers, sp->id, sp, rfont, rcol);
+                        }
+                    } else if (timer_settings.target_active_idx >= 0) {
+                        timer_manager_apply_slot_update(
+                            &timers, timer_settings.target_active_idx,
+                            &timer_settings.working, rfont, rcol);
+                    }
+                }
+                continue;
+            }
+
+            // 6. Countdown timer pill window events
             int tidx = timer_manager_find_window(&timers, e.xany.window);
             if (tidx >= 0) {
                 int open_tmenu = 0;
@@ -575,21 +666,22 @@ int main(int argc, char **argv) {
                 }
                 if (open_tmenu && timers.items[tidx].active) {
                     const ActiveTimer *at = &timers.items[tidx];
-                    const char *tmenu_items[3] = {
+                    const char *tmenu_items[4] = {
                         tr(cfg.lang, at->paused ? STR_RESUME : STR_PAUSE),
                         tr(cfg.lang, STR_RESTART),
+                        tr(cfg.lang, STR_TIMER_SETTINGS_MENU),
                         tr(cfg.lang, STR_STOP_TIMER)
                     };
                     open_context_menu(d, cs.screen, root, &atoms, &menu,
                                       cs.visual, cs.cmap, cs.depth, cs.pict_fmt,
                                       at->win_x, at->win_y,
                                       at->surface.metrics.height,
-                                      tmenu_items, 3, tidx);
+                                      tmenu_items, 4, tidx);
                 }
                 continue;
             }
 
-            // 6. Main clock window events
+            // 7. Main clock window events
             if (e.type == MapNotify && e.xmap.window == cs.w) {
                 ewmh_reinforce_overlay_states(d, root, cs.w, &atoms);
                 if (pos_restored) {
@@ -727,6 +819,7 @@ int main(int argc, char **argv) {
     }
 
     close_context_menu(d, &menu, cs.visual, cs.cmap);
+    close_timer_settings_dialog(d, &timer_settings);
     close_timers_dialog(d, &timers_dlg);
     close_settings_dialog(d, &settings);
     timer_manager_destroy_all(&timers);

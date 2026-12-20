@@ -151,7 +151,7 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ## Phase 10: Per-Preset Visual & Notification Settings (`Timer Settings...`)
 
-- [ ] **Extend `settings_ui` for per-preset / per-timer customization**
+- [x] **Extend `settings_ui` / `timer_settings_ui` for per-preset / per-timer customization**
   - Reuse the visual style controls (`Font Family`, `Font Size`, `Text Color`, `Background Color`, `Opacity` — without the keyboard layout switch).
   - Add preset-specific controls:
     - Preset `Name` and `Duration` (`HH:MM:SS`)

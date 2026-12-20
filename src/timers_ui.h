@@ -4,12 +4,14 @@
 #include "app.h"
 #include "ewmh.h"
 
-#define TIMERS_W 468
+#define TIMERS_W 488
 #define TIMERS_H 442
 
-#define TIMERS_ACT_NONE          0
-#define TIMERS_ACT_PRESETS_DIRTY (1 << 0)
-#define TIMERS_ACT_START_TIMER   (1 << 1)
+#define TIMERS_ACT_NONE           0
+#define TIMERS_ACT_PRESETS_DIRTY  (1 << 0)
+#define TIMERS_ACT_START_TIMER    (1 << 1)
+#define TIMERS_ACT_EDIT_PRESET    (1 << 2)
+#define TIMERS_ACT_DELETED_PRESET (1 << 3)
 
 typedef enum {
     TFOCUS_NONE = 0,
@@ -62,12 +64,11 @@ void render_timers_dialog(Display *d, TimersDialog *td,
                           const AppConfig *clock_cfg,
                           const TimerPresetList *presets);
 
-// Processes an X11 event for td->win; returns TIMERS_ACT_* bitmask.
-// When TIMERS_ACT_START_TIMER is set, *out_launch_preset receives the timer to launch.
 int timers_dialog_handle_event(Display *d, TimersDialog *td,
                                const AppConfig *clock_cfg,
                                TimerPresetList *presets,
                                const XEvent *e,
-                               TimerPreset *out_launch_preset);
+                               TimerPreset *out_launch_preset,
+                               int *out_preset_id);
 
 #endif

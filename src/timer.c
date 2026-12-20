@@ -525,6 +525,52 @@ void timer_manager_restart(TimerManager *tm, int idx) {
     t->last_time_str[0] = '\0';
 }
 
+void timer_manager_apply_slot_update(TimerManager *tm, int idx,
+                                     const TimerPreset *updated,
+                                     int reload_font, int reload_colors) {
+    if (idx < 0 || idx >= MAX_ACTIVE_TIMERS || !tm->items[idx].active ||
+        !updated) {
+        return;
+    }
+    ActiveTimer *t = &tm->items[idx];
+    t->cfg = *updated;
+    t->duration_ms = (int64_t)t->cfg.duration_sec * 1000LL;
+    if (t->duration_ms < 1000LL) {
+        t->duration_ms = 1000LL;
+    }
+
+    VisualStyle effective = t->cfg.style;
+    if (t->last_alarm_phase >= 0) {
+        strcpy(effective.bg_color, ALARM_BG_HEX);
+        effective.opacity_pct = ALARM_BG_OPACITY;
+        strcpy(effective.text_color,
+               t->last_alarm_phase == 0 ? ALARM_FG_BRIGHT : ALARM_FG_DIM);
+    }
+
+    int show_lbl = (t->cfg.show_name && t->cfg.name[0] != '\0');
+    const char *lbl = show_lbl ? t->cfg.name : "";
+    const char *tstr = (t->last_time_str[0] != '\0') ? t->last_time_str : "00:00";
+
+    refresh_pill_appearance(&t->surface, &effective, show_lbl,
+                            t->win_x, t->win_y, tstr, lbl,
+                            reload_font, reload_colors || 1);
+    t->last_time_str[0] = '\0'; // Trigger immediate redraw on next tick
+}
+
+void timer_manager_apply_preset_update(TimerManager *tm, int preset_id,
+                                       const TimerPreset *updated,
+                                       int reload_font, int reload_colors) {
+    if (preset_id <= 0 || !updated) {
+        return;
+    }
+    for (int i = 0; i < MAX_ACTIVE_TIMERS; i++) {
+        if (tm->items[i].active && tm->items[i].preset_id == preset_id) {
+            timer_manager_apply_slot_update(tm, i, updated,
+                                            reload_font, reload_colors);
+        }
+    }
+}
+
 void timer_manager_tick(TimerManager *tm, UiLang lang) {
     int64_t now = monotonic_ms();
 

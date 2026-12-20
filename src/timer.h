@@ -54,6 +54,14 @@ void timer_manager_stop(TimerManager *tm, int idx);
 void timer_manager_toggle_pause(TimerManager *tm, int idx);
 void timer_manager_restart(TimerManager *tm, int idx);
 
+void timer_manager_apply_slot_update(TimerManager *tm, int idx,
+                                     const TimerPreset *updated,
+                                     int reload_font, int reload_colors);
+
+void timer_manager_apply_preset_update(TimerManager *tm, int preset_id,
+                                       const TimerPreset *updated,
+                                       int reload_font, int reload_colors);
+
 // Updates countdowns, triggers notifications/blinking, and presents dirty timer windows.
 void timer_manager_tick(TimerManager *tm, UiLang lang);
 

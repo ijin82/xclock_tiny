@@ -81,7 +81,88 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ---
 
-## Phase 6: Long-Term Distribution Strategy
+## Phase 6: Modular Refactoring (`src/`)
+
+- [ ] **Split monolithic `xclock_tiny.c` into clean modules under `src/` (zero behavior change)**
+  - `src/app.h` — shared structs (`VisualStyle`, `AppConfig`, `TimerPreset`, `ActiveTimer`), limits, and X11 surface state.
+  - `src/main.c` — CLI parsing, background daemonization, single-instance `flock`, and unified `poll()` event loop.
+  - `src/config.c` / `src/config.h` — XDG paths and atomic load/save for `config`, `position`, and `timers.conf`.
+  - `src/render.c` / `src/render.h` — 32-bit ARGB visual discovery, SDF anti-aliased rounded pill/card renderer, and Xft/Fontconfig helpers.
+  - `src/ewmh.c` / `src/ewmh.h` — Mutter/XWayland window setup (*Always on Top*, *Sticky*, *Skip Taskbar/Pager*, `_NET_WM_MOVERESIZE` dragging).
+  - `src/layout.c` / `src/layout.h` — GNOME keyboard layout query and persistent non-blocking `gsettings monitor` subprocess.
+  - `src/menu.c` / `src/menu.h` — reusable N-item dark popup context menu (shared between the main clock menu and countdown timer menus).
+  - `src/settings_ui.c` / `src/settings_ui.h` — reusable `VisualStyle` editor dialog.
+- [ ] **Update `Makefile`, `install.sh`, and `package-release.sh` for multi-file `src/*.c` compilation**
+  - Keep producing a single standalone `xclock_tiny` binary with `-Wall -Wextra -O2` and zero warnings.
+
+---
+
+## Phase 7: UI Localization (`English` ↔ `Русский`)
+
+- [ ] **Built-in UTF-8 localization module (`src/i18n.c` / `src/i18n.h`)**
+  - Compile-time string lookup `tr(lang, STR_...)` supporting `LANG_EN` (**default** on fresh installations) and `LANG_RU` without external `gettext`/`.mo` dependencies.
+  - Isolate all Russian UI translations strictly inside `src/i18n.c` per `AGENTS.md`.
+- [ ] **Live language switcher in Settings (`[ EN | RU ]`)**
+  - Add an `English` / `Русский` segmented switch to the Settings dialog.
+  - Re-render open dialogs, window titles, context menus, and notification templates immediately upon switching without restarting the app.
+  - Persist `language=en|ru` in `$XDG_CONFIG_HOME/xclock-tiny/config`.
+
+---
+
+## Phase 8: Countdown Timer Engine & Floating Timer Windows
+
+- [ ] **Multi-timer engine inside the single `xclock_tiny` process (`src/timer.c` / `src/timer.h`)**
+  - Support up to **10 simultaneous floating countdown timer pills** (`MAX_ACTIVE_TIMERS = 10`) driven by `CLOCK_MONOTONIC` inside the main `poll()` loop.
+  - Keep `--click-through` (`-c`) scoped exclusively to the main clock window so timer pills always remain draggable (LMB) and controllable (RMB).
+  - Stack new timer windows neatly below the main clock (or restore per-preset saved coordinates when available).
+- [ ] **Timer pill display formatting (`Show Seconds` & `Show Name`)**
+  - Hide the preset name on the timer pill by default; display it only if `show_name` is explicitly enabled for that preset.
+  - When **`Show Seconds` is On**: format `< 1 hour` as `MM:SS` (`05:00`) and `>= 1 hour` as `HH:MM:SS` (`01:00:00`), waking `poll()` once per second.
+  - When **`Show Seconds` is Off**: format as minute-granularity `HH:MM` (`00:40` → `00:39` → ... → `00:01` → `00:00`, ceil-rounded to whole minutes) so digits do not tick every second during deep focus work.
+- [ ] **Calm electronic-alarm expiration (`00:00`) + overtime counter & notifications**
+  - On reaching `00:00`, switch the pill to a calm alarm state: `#000000` black background with `#ff4d4d` red digits pulsing every **1.5 seconds** while counting **overtime upward** (`+00:01`, `+00:02`, ...).
+  - Optionally send a localized GNOME desktop notification (preset name or custom message) via non-blocking `gdbus` / `notify-send` with zero extra library dependencies.
+- [ ] **Right-click context menu on active timer pills**
+  - `Pause` / `Resume`
+  - `Restart`
+  - `Timer Settings...`
+  - `Stop Timer`
+
+---
+
+## Phase 9: `Timers...` Launcher & Preset Manager
+
+- [ ] **Main clock entry points & minimal `Timers` dialog (`src/timers_ui.c` / `src/timers_ui.h`)**
+  - Add `Timers...` to the main clock right-click menu, `--timers` CLI flag, and GNOME `.desktop` action.
+  - Top quick-start bar: arbitrary `HH : MM : SS` duration selector, `Show Seconds` toggle, and `Start` button (inheriting the main clock's current visual style).
+  - Minimalist preset list below (no cluttered running-status table; active timers are stopped via right-click `Stop Timer` on their pills).
+- [ ] **Curated default presets & preset lifecycle (`~/.config/xclock-tiny/timers.conf`)**
+  - Ship out-of-the-box presets on first run:
+    - `5m` (`00:05:00`)
+    - `15m` (`00:15:00`)
+    - `25m` (`00:25:00`)
+    - `40m` — `Focus` (`00:40:00`, cyan/blue text `#4cc9f0` on dark background)
+    - `1h` (`01:00:00`)
+  - **`+ New Preset`**: creates a new preset copying the main clock's current visual style.
+  - **`Duplicate`**: clones an existing preset along with all of its visual, display, and notification settings.
+  - **`Edit` / `Delete`**: customize or remove any preset, persisting automatically to `timers.conf`.
+
+---
+
+## Phase 10: Per-Preset Visual & Notification Settings (`Timer Settings...`)
+
+- [ ] **Extend `settings_ui` for per-preset / per-timer customization**
+  - Reuse the visual style controls (`Font Family`, `Font Size`, `Text Color`, `Background Color`, `Opacity` — without the keyboard layout switch).
+  - Add preset-specific controls:
+    - Preset `Name` and `Duration` (`HH:MM:SS`)
+    - `Show Name` on timer pill (`Off` by default)
+    - `Show Seconds` (`On` by default)
+    - `System Notification` toggle + optional custom notification message
+  - Live-update both the stored preset in `timers.conf` and any currently running timer window spawned from that preset.
+
+---
+
+## Phase 11: Long-Term Distribution Strategy
 
 - [ ] **Evaluate long-term distribution strategy (Flathub vs. Native GNOME Extension)**
   - *Flatpak/Flathub caveats:* Sandboxed apps cannot invoke host `gsettings` for `org.gnome.desktop.input-sources` without `dconf` hole-punching, and XWayland-only apps receive a legacy windowing warning on Flathub.

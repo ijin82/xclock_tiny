@@ -132,11 +132,11 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ## Phase 9: `Timers...` Launcher & Preset Manager
 
-- [ ] **Main clock entry points & minimal `Timers` dialog (`src/timers_ui.c` / `src/timers_ui.h`)**
+- [x] **Main clock entry points & minimal `Timers` dialog (`src/timers_ui.c` / `src/timers_ui.h`)**
   - Add `Timers...` to the main clock right-click menu, `--timers` CLI flag, and GNOME `.desktop` action.
   - Top quick-start bar: arbitrary `HH : MM : SS` duration selector, `Show Seconds` toggle, and `Start` button (inheriting the main clock's current visual style).
   - Minimalist preset list below (no cluttered running-status table; active timers are stopped via right-click `Stop Timer` on their pills).
-- [ ] **Curated default presets & preset lifecycle (`~/.config/xclock-tiny/timers.conf`)**
+- [x] **Curated default presets & preset lifecycle (`~/.config/xclock-tiny/timers.conf`)**
   - Ship out-of-the-box presets on first run:
     - `5m` (`00:05:00`)
     - `15m` (`00:15:00`)

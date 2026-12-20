@@ -502,3 +502,250 @@ void save_window_position(int x, int y) {
         unlink(tmp_path);
     }
 }
+
+static void init_single_preset(TimerPreset *p, int id, const char *name,
+                               int duration_sec, const VisualStyle *base_style,
+                               const char *override_text_hex) {
+    memset(p, 0, sizeof(*p));
+    p->id = id;
+    snprintf(p->name, sizeof(p->name), "%s", name);
+    p->duration_sec = duration_sec;
+    p->show_name = 0;
+    p->show_seconds = 1;
+    p->notify = 1;
+    p->notify_msg[0] = '\0';
+    p->style = *base_style;
+    if (override_text_hex) {
+        normalize_hex_color(override_text_hex, p->style.text_color,
+                            DEFAULT_TEXT_COLOR);
+    }
+}
+
+void init_default_timer_presets(TimerPresetList *list,
+                                const AppConfig *clock_cfg) {
+    memset(list, 0, sizeof(*list));
+    VisualStyle def_style;
+    memset(&def_style, 0, sizeof(def_style));
+    if (clock_cfg && clock_cfg->style.font_family[0] != '\0') {
+        def_style = clock_cfg->style;
+    } else {
+        detect_default_font_family(def_style.font_family,
+                                   sizeof(def_style.font_family));
+        def_style.font_size = DEFAULT_FONT_SIZE;
+        strcpy(def_style.text_color, DEFAULT_TEXT_COLOR);
+        strcpy(def_style.bg_color, DEFAULT_BG_COLOR);
+        def_style.opacity_pct = DEFAULT_BG_OPACITY_PCT;
+    }
+    // Keep out-of-the-box standard presets crisp white-on-black except Focus (#4cc9f0)
+    VisualStyle std_style = def_style;
+    strcpy(std_style.text_color, DEFAULT_TEXT_COLOR);
+    strcpy(std_style.bg_color, DEFAULT_BG_COLOR);
+    std_style.opacity_pct = DEFAULT_BG_OPACITY_PCT;
+
+    init_single_preset(&list->items[0], 1, "5m",    5 * 60,  &std_style, NULL);
+    init_single_preset(&list->items[1], 2, "15m",   15 * 60, &std_style, NULL);
+    init_single_preset(&list->items[2], 3, "25m",   25 * 60, &std_style, NULL);
+    init_single_preset(&list->items[3], 4, "Focus", 40 * 60, &std_style, "#4cc9f0");
+    init_single_preset(&list->items[4], 5, "1h",    60 * 60, &std_style, NULL);
+    list->count = 5;
+    list->next_id = 6;
+}
+
+void load_timer_presets(TimerPresetList *list, const AppConfig *clock_cfg) {
+    char dir[PATH_MAX];
+    char path[PATH_MAX];
+    if (!get_config_dir(dir, sizeof(dir))) {
+        init_default_timer_presets(list, clock_cfg);
+        return;
+    }
+    int n = snprintf(path, sizeof(path), "%s/timers.conf", dir);
+    if (n <= 0 || (size_t)n >= sizeof(path)) {
+        init_default_timer_presets(list, clock_cfg);
+        return;
+    }
+
+    FILE *fp = fopen(path, "r");
+    if (!fp) {
+        init_default_timer_presets(list, clock_cfg);
+        return;
+    }
+
+    memset(list, 0, sizeof(*list));
+    list->next_id = 1;
+
+    VisualStyle fallback_style = clock_cfg->style;
+    TimerPreset *cur = NULL;
+    char line[320];
+
+    while (fgets(line, sizeof(line), fp)) {
+        trim_whitespace(line);
+        if (line[0] == '\0' || line[0] == '#') {
+            continue;
+        }
+        if (strcmp(line, "[preset]") == 0) {
+            if (list->count < MAX_TIMER_PRESETS) {
+                cur = &list->items[list->count++];
+                memset(cur, 0, sizeof(*cur));
+                cur->id = list->next_id++;
+                cur->duration_sec = 300;
+                cur->show_name = 0;
+                cur->show_seconds = 1;
+                cur->notify = 1;
+                cur->style = fallback_style;
+            } else {
+                cur = NULL;
+            }
+            continue;
+        }
+
+        char *eq = strchr(line, '=');
+        if (!eq) {
+            continue;
+        }
+        *eq = '\0';
+        char *key = line;
+        char *val = eq + 1;
+        trim_whitespace(key);
+        trim_whitespace(val);
+
+        if (!cur) {
+            if (strcmp(key, "next_id") == 0) {
+                int nid = atoi(val);
+                if (nid > list->next_id) {
+                    list->next_id = nid;
+                }
+            }
+            continue;
+        }
+
+        if (strcmp(key, "id") == 0) {
+            int id = atoi(val);
+            if (id > 0) {
+                cur->id = id;
+                if (id >= list->next_id) {
+                    list->next_id = id + 1;
+                }
+            }
+        } else if (strcmp(key, "name") == 0) {
+            snprintf(cur->name, sizeof(cur->name), "%s", val);
+        } else if (strcmp(key, "duration") == 0) {
+            int sec = atoi(val);
+            if (sec >= 1 && sec <= 359999) {
+                cur->duration_sec = sec;
+            }
+        } else if (strcmp(key, "show_name") == 0) {
+            cur->show_name = (atoi(val) != 0);
+        } else if (strcmp(key, "show_seconds") == 0) {
+            cur->show_seconds = (atoi(val) != 0);
+        } else if (strcmp(key, "notify") == 0) {
+            cur->notify = (atoi(val) != 0);
+        } else if (strcmp(key, "notify_msg") == 0) {
+            snprintf(cur->notify_msg, sizeof(cur->notify_msg), "%s", val);
+        } else if (strcmp(key, "font_family") == 0 && val[0] != '\0') {
+            snprintf(cur->style.font_family, sizeof(cur->style.font_family),
+                     "%s", val);
+        } else if (strcmp(key, "font_size") == 0) {
+            int sz = atoi(val);
+            if (sz >= MIN_FONT_SIZE && sz <= MAX_FONT_SIZE) {
+                cur->style.font_size = sz;
+            }
+        } else if (strcmp(key, "text_color") == 0) {
+            normalize_hex_color(val, cur->style.text_color, DEFAULT_TEXT_COLOR);
+        } else if (strcmp(key, "bg_color") == 0) {
+            normalize_hex_color(val, cur->style.bg_color, DEFAULT_BG_COLOR);
+        } else if (strcmp(key, "opacity") == 0) {
+            int op = atoi(val);
+            if (op >= MIN_OPACITY_PCT && op <= MAX_OPACITY_PCT) {
+                cur->style.opacity_pct = op;
+            }
+        } else if (strcmp(key, "has_pos") == 0) {
+            cur->has_saved_pos = (atoi(val) != 0);
+        } else if (strcmp(key, "pos_x") == 0) {
+            cur->saved_x = atoi(val);
+        } else if (strcmp(key, "pos_y") == 0) {
+            cur->saved_y = atoi(val);
+        }
+    }
+
+    fclose(fp);
+}
+
+void save_timer_presets(const TimerPresetList *list) {
+    char dir[PATH_MAX];
+    char path[PATH_MAX];
+    char tmp_path[PATH_MAX];
+
+    if (!get_config_dir(dir, sizeof(dir))) {
+        return;
+    }
+    if (mkdir_p(dir) != 0) {
+        return;
+    }
+
+    int n1 = snprintf(path, sizeof(path), "%s/timers.conf", dir);
+    int n2 = snprintf(tmp_path, sizeof(tmp_path), "%s/timers.conf.tmp", dir);
+    if (n1 <= 0 || (size_t)n1 >= sizeof(path) ||
+        n2 <= 0 || (size_t)n2 >= sizeof(tmp_path)) {
+        return;
+    }
+
+    FILE *fp = fopen(tmp_path, "w");
+    if (!fp) {
+        return;
+    }
+
+    int ok = (fprintf(fp, "next_id=%d\n", list->next_id) > 0);
+    for (int i = 0; i < list->count && ok; i++) {
+        const TimerPreset *p = &list->items[i];
+        if (fprintf(fp,
+                    "\n[preset]\n"
+                    "id=%d\n"
+                    "name=%s\n"
+                    "duration=%d\n"
+                    "show_name=%d\n"
+                    "show_seconds=%d\n"
+                    "notify=%d\n"
+                    "notify_msg=%s\n"
+                    "font_family=%s\n"
+                    "font_size=%d\n"
+                    "text_color=%s\n"
+                    "bg_color=%s\n"
+                    "opacity=%d\n"
+                    "has_pos=%d\n"
+                    "pos_x=%d\n"
+                    "pos_y=%d\n",
+                    p->id, p->name, p->duration_sec,
+                    p->show_name ? 1 : 0,
+                    p->show_seconds ? 1 : 0,
+                    p->notify ? 1 : 0,
+                    p->notify_msg,
+                    p->style.font_family,
+                    p->style.font_size,
+                    p->style.text_color,
+                    p->style.bg_color,
+                    p->style.opacity_pct,
+                    p->has_saved_pos ? 1 : 0,
+                    p->saved_x, p->saved_y) < 0) {
+            ok = 0;
+        }
+    }
+
+    if (ok && fclose(fp) == 0) {
+        rename(tmp_path, path);
+    } else {
+        fclose(fp);
+        unlink(tmp_path);
+    }
+}
+
+TimerPreset *preset_list_find_by_id(TimerPresetList *list, int id) {
+    if (!list || id <= 0) {
+        return NULL;
+    }
+    for (int i = 0; i < list->count; i++) {
+        if (list->items[i].id == id) {
+            return &list->items[i];
+        }
+    }
+    return NULL;
+}

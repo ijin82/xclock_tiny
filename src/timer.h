@@ -67,6 +67,7 @@ int timer_manager_find_window(const TimerManager *tm, Window w);
 // Sets *out_open_menu = 1 when the user right-clicks the timer pill.
 void timer_manager_handle_window_event(TimerManager *tm, int idx,
                                        Window root, const EwmhAtoms *atoms,
-                                       const XEvent *e, int *out_open_menu);
+                                       const XEvent *e, int *out_open_menu,
+                                       int *out_pos_changed);
 
 #endif

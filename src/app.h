@@ -55,6 +55,12 @@ typedef struct {
 } TimerPreset;
 
 typedef struct {
+    TimerPreset items[MAX_TIMER_PRESETS];
+    int count;
+    int next_id;
+} TimerPresetList;
+
+typedef struct {
     int width;
     int height;
     int pad_x;

@@ -172,7 +172,11 @@ Categories=Utility;Clock;
 Keywords=clock;time;overlay;layout;
 StartupNotify=false
 StartupWMClass=${WM_CLASS}
-Actions=Settings;NormalMode;ClickThrough;Quit;
+Actions=Timers;Settings;NormalMode;ClickThrough;Quit;
+
+[Desktop Action Timers]
+Name=Timers...
+Exec=${BIN_DIR}/${APP_NAME} --timers
 
 [Desktop Action Settings]
 Name=Settings...

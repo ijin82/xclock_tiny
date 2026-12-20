@@ -23,4 +23,9 @@ void save_config(const AppConfig *cfg);
 int load_window_position(int *x, int *y);
 void save_window_position(int x, int y);
 
+void init_default_timer_presets(TimerPresetList *list, const AppConfig *clock_cfg);
+void load_timer_presets(TimerPresetList *list, const AppConfig *clock_cfg);
+void save_timer_presets(const TimerPresetList *list);
+TimerPreset *preset_list_find_by_id(TimerPresetList *list, int id);
+
 #endif

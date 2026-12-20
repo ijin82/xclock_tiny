@@ -680,8 +680,10 @@ int timer_manager_find_window(const TimerManager *tm, Window w) {
 void timer_manager_handle_window_event(TimerManager *tm, int idx,
                                        Window root, const EwmhAtoms *atoms,
                                        const XEvent *orig_ev,
-                                       int *out_open_menu) {
+                                       int *out_open_menu,
+                                       int *out_pos_changed) {
     *out_open_menu = 0;
+    *out_pos_changed = 0;
     if (idx < 0 || idx >= MAX_ACTIVE_TIMERS || !tm->items[idx].active) {
         return;
     }
@@ -706,8 +708,11 @@ void timer_manager_handle_window_event(TimerManager *tm, int idx,
             int rx = 0, ry = 0;
             if (XTranslateCoordinates(cs->d, cs->w, root, 0, 0,
                                       &rx, &ry, &child)) {
-                t->win_x = rx;
-                t->win_y = ry;
+                if (rx != t->win_x || ry != t->win_y) {
+                    t->win_x = rx;
+                    t->win_y = ry;
+                    *out_pos_changed = 1;
+                }
             }
         }
     } else if (e.type == ButtonPress) {

@@ -77,7 +77,7 @@ check_deps() {
         || die "pkg-config not found. Install pkg-config."
 
     local pkg
-    for pkg in x11 xft xext xrender; do
+    for pkg in x11 xft xext xrender fontconfig; do
         pkg-config --exists "${pkg}" 2>/dev/null \
             || die "Development files for '${pkg}' not found (e.g. libX11-devel / libx11-dev)."
     done
@@ -87,6 +87,7 @@ check_deps() {
     echo "    xft:        $(pkg-config --modversion xft)"
     echo "    xext:       $(pkg-config --modversion xext)"
     echo "    xrender:    $(pkg-config --modversion xrender)"
+    echo "    fontconfig: $(pkg-config --modversion fontconfig)"
 }
 
 build_app() {
@@ -100,7 +101,7 @@ build_app() {
     # shellcheck disable=SC2046
     "${CC_BIN}" -Wall -Wextra -O2 "${ver_flag[@]}" \
         "${SOURCE_FILE}" -o "${TARGET_BIN}" \
-        $(pkg-config --cflags --libs x11 xft xext xrender) -lm
+        $(pkg-config --cflags --libs x11 xft xext xrender fontconfig) -lm
 }
 
 # --- icons ------------------------------------------------------------------
@@ -170,7 +171,11 @@ Categories=Utility;Clock;
 Keywords=clock;time;overlay;layout;
 StartupNotify=false
 StartupWMClass=${WM_CLASS}
-Actions=NormalMode;ClickThrough;Quit;
+Actions=Settings;NormalMode;ClickThrough;Quit;
+
+[Desktop Action Settings]
+Name=Settings...
+Exec=${BIN_DIR}/${APP_NAME} --settings
 
 [Desktop Action NormalMode]
 Name=Start in Normal Mode

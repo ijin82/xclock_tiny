@@ -65,9 +65,9 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ## Phase 5: Context Menu, Settings Dialog & Persistent Config
 
-- [ ] **Right-click popup context menu (pure X11/Xft, zero idle RAM overhead)**
+- [x] **Right-click popup context menu (pure X11/Xft, zero idle RAM overhead)**
   - Replace immediate right-click exit with a lightweight GNOME-styled dark popup menu (`Settings...` and `Quit`), dismissing cleanly when clicking outside or pressing `Escape`.
-- [ ] **Lightweight on-demand Settings window (`libX11` + `libXft` + `libfontconfig`)**
+- [x] **Lightweight on-demand Settings window (`libX11` + `libXft` + `libfontconfig`)**
   - Allocate the settings window and font list only while open and destroy all its resources on close so normal clock memory usage stays at ~1 MB (no heavy GUI toolkits).
   - Provide live, real-time preview on the clock for:
     - **Font size**: stepper controls (`-` / `+`), defaulting to `18` (auto-resizing the clock window dynamically).
@@ -75,7 +75,7 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
     - **Show keyboard layout**: toggle switch/checkbox (`on` by default); hiding the layout shrinks the clock cleanly to `HH:MM` and stops the `gsettings monitor` subprocess while disabled.
     - **Text color**: preset color swatches + editable `#RRGGBB` hex input, defaulting to `#ffffff` (white, as current).
     - **Background color**: preset color swatches + editable `#RRGGBB` hex input (with background opacity control), defaulting to `#000000` at `0.80` opacity (black translucent, as current).
-- [ ] **Persist user settings & CLI overrides**
+- [x] **Persist user settings & CLI overrides**
   - Save and load settings automatically in `$XDG_CONFIG_HOME/xclock-tiny/config` (fallback `~/.config/xclock-tiny/config`) using a minimal `key=value` format (`font_family`, `font_size`, `show_layout`, `text_color`, `bg_color`, `opacity`).
   - Support optional CLI overrides (`-f`, `-o`, `-s`, `-L`, `-x`, `-y`) via `getopt_long`.
 

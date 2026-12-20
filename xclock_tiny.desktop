@@ -12,7 +12,11 @@ Categories=Utility;Clock;
 Keywords=clock;time;overlay;layout;
 StartupNotify=false
 StartupWMClass=XClockTiny
-Actions=NormalMode;ClickThrough;Quit;
+Actions=Settings;NormalMode;ClickThrough;Quit;
+
+[Desktop Action Settings]
+Name=Settings...
+Exec=xclock_tiny --settings
 
 [Desktop Action NormalMode]
 Name=Start in Normal Mode

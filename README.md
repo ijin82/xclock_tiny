@@ -25,13 +25,13 @@ Install development packages first:
 
 ```bash
 # ALT Linux
-sudo apt-get install gcc pkg-config libX11-devel libXft-devel libXext-devel libXrender-devel
+sudo apt-get install gcc pkg-config libX11-devel libXft-devel libXext-devel libXrender-devel fontconfig-devel
 
 # Debian / Ubuntu
-sudo apt install gcc pkg-config libx11-dev libxft-dev libxext-dev libxrender-dev
+sudo apt install gcc pkg-config libx11-dev libxft-dev libxext-dev libxrender-dev libfontconfig1-dev
 
 # Fedora
-sudo dnf install gcc pkgconf-pkg-config libX11-devel libXft-devel libXext-devel libXrender-devel
+sudo dnf install gcc pkgconf-pkg-config libX11-devel libXft-devel libXext-devel libXrender-devel fontconfig-devel
 ```
 
 Build, install, or create a release archive:
@@ -53,26 +53,36 @@ make release             # build dist/xclock-tiny-v*-linux-*.tar.gz release pack
 - Launches in the background automatically (immediately freeing the terminal)
 - Single-instance lock: running `xclock_tiny` again cleanly replaces any active instance
 - **Left click** — drag window (position is saved automatically across restarts)
-- **Right click** — exit
+- **Right click** — open context menu (**Settings...** and **Quit**)
+- **Settings dialog** (saved automatically to `~/.config/xclock-tiny/config`):
+  - Font family (lists installed system fonts via Fontconfig; defaults to `Cascadia Code` if installed)
+  - Font size (`8`–`72`, default `18`)
+  - Show/hide keyboard layout indicator
+  - Text color (presets + `#RRGGBB` input, default `#ffffff`)
+  - Background color & opacity (presets + `#RRGGBB` input, default `#000000` at `80%`)
 - **GNOME App Icon**:
   - Left-clicking the icon toggles the clock on/off
-  - Right-clicking the icon offers **Start in Normal Mode**, **Start in Click-Through Mode**, and **Quit Clock**
+  - Right-clicking the icon offers **Settings...**, **Start in Normal Mode**, **Start in Click-Through Mode**, and **Quit Clock**
 
 ### CLI Options
 
 ```bash
 xclock_tiny                  # start (or switch active instance) in normal draggable mode
+xclock_tiny -S               # start and open the Settings dialog immediately
 xclock_tiny -c               # start in click-through mode (mouse clicks pass through to games)
 xclock_tiny -t               # toggle clock on/off (ideal for a custom GNOME hotkey)
 xclock_tiny -q               # quit running clock instance
+xclock_tiny -f "Fira Mono"   # override font family for this session
+xclock_tiny -z 22            # override font size for this session
+xclock_tiny -L               # hide keyboard layout indicator for this session
+xclock_tiny -T "#ffd166"     # override text color (#RRGGBB)
+xclock_tiny -B "#1e1e2e"     # override background color (#RRGGBB)
+xclock_tiny -o 75            # override background opacity (10-100%)
 xclock_tiny -F               # run in foreground (do not detach from terminal)
 xclock_tiny -v               # print version
 xclock_tiny -h               # show help
 ```
 
-**No configuration included**, but for now you can easily fix the code by yourself, it's quite simple.
-
 ## Plans
 
-- Configuration options
-- Flathub submission
+- Flathub / native GNOME distribution options

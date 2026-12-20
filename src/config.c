@@ -321,6 +321,7 @@ void set_default_config(AppConfig *cfg) {
     strcpy(cfg->style.bg_color, DEFAULT_BG_COLOR);
     cfg->style.opacity_pct = DEFAULT_BG_OPACITY_PCT;
     cfg->show_layout = DEFAULT_SHOW_LAYOUT;
+    cfg->lang = LANG_EN;
 }
 
 static void trim_whitespace(char *s) {
@@ -392,6 +393,8 @@ void load_config(AppConfig *cfg) {
             if (op >= MIN_OPACITY_PCT && op <= MAX_OPACITY_PCT) {
                 cfg->style.opacity_pct = op;
             }
+        } else if (strcmp(key, "language") == 0) {
+            cfg->lang = parse_ui_lang(val);
         }
     }
     fclose(fp);
@@ -421,12 +424,14 @@ void save_config(const AppConfig *cfg) {
         return;
     }
     int ok = fprintf(fp,
+                     "language=%s\n"
                      "font_family=%s\n"
                      "font_size=%d\n"
                      "show_layout=%d\n"
                      "text_color=%s\n"
                      "bg_color=%s\n"
                      "opacity=%d\n",
+                     ui_lang_code(cfg->lang),
                      cfg->style.font_family,
                      cfg->style.font_size,
                      cfg->show_layout ? 1 : 0,

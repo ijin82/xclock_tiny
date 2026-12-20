@@ -4,13 +4,14 @@
 #include "app.h"
 #include "ewmh.h"
 
-#define SETTINGS_W 430
-#define SETTINGS_H 404
+#define SETTINGS_W 444
+#define SETTINGS_H 444
 
 #define SETTINGS_CHG_NONE   0
 #define SETTINGS_CHG_FONT   (1 << 0)
 #define SETTINGS_CHG_COLOR  (1 << 1)
 #define SETTINGS_CHG_LAYOUT (1 << 2)
+#define SETTINGS_CHG_LANG   (1 << 3)
 
 typedef enum {
     FOCUS_NONE = 0,
@@ -59,7 +60,8 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                             const AppConfig *cfg);
 
 // Processes an X11 event belonging to sd->win and returns a SETTINGS_CHG_* bitmask.
-int settings_dialog_handle_event(Display *d, SettingsDialog *sd,
-                                 AppConfig *cfg, const XEvent *e);
+int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
+                                 SettingsDialog *sd, AppConfig *cfg,
+                                 const XEvent *e);
 
 #endif

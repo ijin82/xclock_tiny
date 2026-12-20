@@ -412,7 +412,12 @@ void draw_truncated_text(Display *d, XftDraw *draw, XftColor *col,
 
     if (ext.xOff > max_w && len > 4) {
         while (len > 1) {
-            len--;
+            while (len > 0 && ((unsigned char)buf[len - 1] & 0xC0U) == 0x80U) {
+                len--;
+            }
+            if (len > 0) {
+                len--;
+            }
             buf[len] = '\0';
             char ellip[136];
             snprintf(ellip, sizeof(ellip), "%s...", buf);

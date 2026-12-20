@@ -97,13 +97,13 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ---
 
-## Phase 7: UI Localization (`English` ↔ `Русский`)
+## Phase 7: UI Localization (`English` / `Russian`)
 
-- [ ] **Built-in UTF-8 localization module (`src/i18n.c` / `src/i18n.h`)**
+- [x] **Built-in UTF-8 localization module (`src/i18n.c` / `src/i18n.h`)**
   - Compile-time string lookup `tr(lang, STR_...)` supporting `LANG_EN` (**default** on fresh installations) and `LANG_RU` without external `gettext`/`.mo` dependencies.
   - Isolate all Russian UI translations strictly inside `src/i18n.c` per `AGENTS.md`.
-- [ ] **Live language switcher in Settings (`[ EN | RU ]`)**
-  - Add an `English` / `Русский` segmented switch to the Settings dialog.
+- [x] **Live language switcher in Settings (`[ EN | RU ]`)**
+  - Add an `English` / `Russian` segmented switch to the Settings dialog.
   - Re-render open dialogs, window titles, context menus, and notification templates immediately upon switching without restarting the app.
   - Persist `language=en|ru` in `$XDG_CONFIG_HOME/xclock-tiny/config`.
 

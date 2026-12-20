@@ -1,6 +1,8 @@
 #ifndef XCLOCK_TINY_APP_H
 #define XCLOCK_TINY_APP_H
 
+#include "i18n.h"
+
 #include <X11/Xft/Xft.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/Xrender.h>
@@ -32,6 +34,7 @@ typedef struct {
 typedef struct {
     VisualStyle style;
     int show_layout;
+    UiLang lang;
 } AppConfig;
 
 typedef struct {

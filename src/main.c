@@ -3,6 +3,7 @@
 #include "app.h"
 #include "config.h"
 #include "ewmh.h"
+#include "i18n.h"
 #include "layout.h"
 #include "menu.h"
 #include "render.h"
@@ -430,7 +431,8 @@ int main(int argc, char **argv) {
 
             // 3. Settings dialog events
             if (settings.win != None && e.xany.window == settings.win) {
-                int chg = settings_dialog_handle_event(d, &settings, &cfg, &e);
+                int chg = settings_dialog_handle_event(d, &atoms, &settings,
+                                                       &cfg, &e);
                 if (chg != SETTINGS_CHG_NONE) {
                     if (chg & SETTINGS_CHG_LAYOUT) {
                         if (cfg.show_layout) {
@@ -444,11 +446,14 @@ int main(int argc, char **argv) {
                             stop_layout_monitor(&monitor_fd, &monitor_pid);
                         }
                     }
-                    refresh_pill_appearance(&cs, &cfg.style, cfg.show_layout,
-                                            win_x, win_y, s_t, current_layout,
-                                            (chg & SETTINGS_CHG_FONT) != 0,
-                                            (chg & SETTINGS_CHG_COLOR) != 0);
-                    force_redraw = 1;
+                    if (chg & (SETTINGS_CHG_FONT | SETTINGS_CHG_COLOR |
+                               SETTINGS_CHG_LAYOUT)) {
+                        refresh_pill_appearance(&cs, &cfg.style, cfg.show_layout,
+                                                win_x, win_y, s_t, current_layout,
+                                                (chg & SETTINGS_CHG_FONT) != 0,
+                                                (chg & SETTINGS_CHG_COLOR) != 0);
+                        force_redraw = 1;
+                    }
                     cfg_dirty = 1;
                 }
                 continue;
@@ -481,9 +486,10 @@ int main(int argc, char **argv) {
             } else if (e.type == ButtonPress && e.xbutton.window == cs.w) {
                 if (e.xbutton.button == Button3) {
                     const char *main_menu_items[3] = {
-                        cfg.show_layout ? "Hide Layout" : "Show Layout",
-                        "Settings...",
-                        "Quit"
+                        tr(cfg.lang, cfg.show_layout ? STR_HIDE_LAYOUT
+                                                     : STR_SHOW_LAYOUT),
+                        tr(cfg.lang, STR_SETTINGS_MENU),
+                        tr(cfg.lang, STR_QUIT)
                     };
                     open_context_menu(d, cs.screen, root, &atoms, &menu,
                                       cs.visual, cs.cmap, cs.depth, cs.pict_fmt,

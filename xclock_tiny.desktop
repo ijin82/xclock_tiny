@@ -1,10 +1,27 @@
 [Desktop Entry]
 Type=Application
+Version=1.0
 Name=XClock Tiny
-Comment=XClock Tiny
-Exec=xclock_tiny
-Icon=xclock_tiny.png
+GenericName=Desktop Clock
+Comment=Tiny always-on-top clock and keyboard layout overlay for GNOME
+Exec=xclock_tiny --toggle
+TryExec=xclock_tiny
+Icon=xclock_tiny
 Terminal=false
-StartupWMClass=ru.altlinux.xclock_tiny.widget
 Categories=Utility;Clock;
+Keywords=clock;time;overlay;layout;
+StartupNotify=false
 StartupWMClass=XClockTiny
+Actions=NormalMode;ClickThrough;Quit;
+
+[Desktop Action NormalMode]
+Name=Start in Normal Mode
+Exec=xclock_tiny
+
+[Desktop Action ClickThrough]
+Name=Start in Click-Through Mode
+Exec=xclock_tiny --click-through
+
+[Desktop Action Quit]
+Name=Quit Clock
+Exec=xclock_tiny --quit

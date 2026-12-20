@@ -1,7 +1,7 @@
 // Install dependencies (ALT Linux):
-//   sudo apt-get install libX11-devel libXft-devel libXext-devel
+//   sudo apt-get install libX11-devel libXft-devel libXext-devel libXrender-devel
 // Build:
-//   gcc -Wall -Wextra -O2 xclock_tiny.c -o xclock_tiny $(pkg-config --cflags --libs x11 xft xext)
+//   gcc -Wall -Wextra -O2 xclock_tiny.c -o xclock_tiny $(pkg-config --cflags --libs x11 xft xext xrender) -lm
 
 #define _DEFAULT_SOURCE
 
@@ -9,14 +9,17 @@
 #include <X11/Xft/Xft.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xrender.h>
 #include <X11/extensions/shape.h>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <getopt.h>
 #include <limits.h>
+#include <math.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,8 +32,14 @@
 #include <unistd.h>
 
 #ifndef XCLOCK_TINY_VERSION
-#define XCLOCK_TINY_VERSION "v0.2.0"
+#define XCLOCK_TINY_VERSION "v0.3.0"
 #endif
+
+#define DEFAULT_FONT_PATTERN \
+    "Cascadia Code,Adwaita Mono,JetBrains Mono,Noto Sans Mono,DejaVu Sans Mono,Liberation Mono,monospace-18:bold"
+#define DEFAULT_TEXT_COLOR "#ffffff"
+#define DEFAULT_BG_COLOR "#000000"
+#define DEFAULT_BG_OPACITY 0.80f
 
 #define _NET_WM_STATE_ADD 1L
 #define _NET_WM_MOVERESIZE_MOVE 8L
@@ -41,6 +50,18 @@ typedef struct {
     long input_mode;
     unsigned long status;
 } PropMotifHints;
+
+typedef struct {
+    int width;
+    int height;
+    int pad_x;
+    int pad_y;
+    int cap_h;
+    int x_h;
+    int time_w;
+    int gap_w;
+    int layout_w;
+} PillMetrics;
 
 static volatile sig_atomic_t g_running = 1;
 
@@ -59,6 +80,222 @@ static void print_usage(const char *prog) {
            "  -v, --version        Show version information and exit\n"
            "  -h, --help           Show this help message and exit\n",
            prog);
+}
+
+static int parse_hex_color(const char *hex, uint8_t *r, uint8_t *g, uint8_t *b) {
+    if (!hex) {
+        return 0;
+    }
+    if (hex[0] == '#') {
+        hex++;
+    }
+    if (strlen(hex) != 6) {
+        return 0;
+    }
+    for (int i = 0; i < 6; i++) {
+        if (!isxdigit((unsigned char)hex[i])) {
+            return 0;
+        }
+    }
+    unsigned long val = strtoul(hex, NULL, 16);
+    *r = (uint8_t)((val >> 16) & 0xffU);
+    *g = (uint8_t)((val >> 8) & 0xffU);
+    *b = (uint8_t)(val & 0xffU);
+    return 1;
+}
+
+static Visual *find_argb_visual(Display *d, int screen, int *out_depth,
+                                XRenderPictFormat **out_fmt) {
+    XVisualInfo tpl;
+    memset(&tpl, 0, sizeof(tpl));
+    tpl.screen = screen;
+    tpl.depth = 32;
+    tpl.class = TrueColor;
+
+    int nitems = 0;
+    XVisualInfo *vlist = XGetVisualInfo(
+        d, VisualScreenMask | VisualDepthMask | VisualClassMask, &tpl, &nitems);
+    if (!vlist) {
+        return NULL;
+    }
+
+    Visual *found = NULL;
+    for (int i = 0; i < nitems; i++) {
+        XRenderPictFormat *fmt = XRenderFindVisualFormat(d, vlist[i].visual);
+        if (fmt && fmt->type == PictTypeDirect && fmt->direct.alphaMask != 0) {
+            found = vlist[i].visual;
+            *out_depth = vlist[i].depth;
+            *out_fmt = fmt;
+            break;
+        }
+    }
+
+    XFree(vlist);
+    return found;
+}
+
+static void compute_pill_metrics(Display *d, XftFont *font,
+                                 const char *time_str,
+                                 const char *layout_str,
+                                 int show_layout,
+                                 PillMetrics *m) {
+    XGlyphInfo cap_ext;
+    XftTextExtentsUtf8(d, font, (const FcChar8 *)"00:00", 5, &cap_ext);
+    int cap_h = (cap_ext.y > 0) ? cap_ext.y : font->ascent;
+    if (cap_h < 8) {
+        cap_h = 8;
+    }
+
+    XGlyphInfo x_ext;
+    XftTextExtentsUtf8(d, font, (const FcChar8 *)"xx", 2, &x_ext);
+    int x_h = (x_ext.y > 0) ? x_ext.y : (cap_h * 3) / 4;
+
+    int pad_y = (int)(cap_h * 0.50f + 0.5f);
+    if (pad_y < font->descent + 2) {
+        pad_y = font->descent + 2;
+    }
+    int pad_x = (int)(cap_h * 0.85f + 0.5f);
+    if (pad_x < 8) {
+        pad_x = 8;
+    }
+
+    int time_w = cap_ext.xOff;
+    if (time_str && time_str[0] != '\0') {
+        XGlyphInfo cur_t;
+        XftTextExtentsUtf8(d, font, (const FcChar8 *)time_str,
+                           (int)strlen(time_str), &cur_t);
+        if (cur_t.xOff > time_w) {
+            time_w = cur_t.xOff;
+        }
+    }
+
+    int gap_w = 0;
+    int layout_w = 0;
+    if (show_layout) {
+        XGlyphInfo sp_ext;
+        XftTextExtentsUtf8(d, font, (const FcChar8 *)" ", 1, &sp_ext);
+        gap_w = (sp_ext.xOff > 4) ? sp_ext.xOff : (cap_h / 2);
+
+        layout_w = x_ext.xOff;
+        if (layout_str && layout_str[0] != '\0') {
+            XGlyphInfo cur_l;
+            XftTextExtentsUtf8(d, font, (const FcChar8 *)layout_str,
+                               (int)strlen(layout_str), &cur_l);
+            if (cur_l.xOff > layout_w) {
+                layout_w = cur_l.xOff;
+            }
+        }
+    }
+
+    m->cap_h = cap_h;
+    m->x_h = x_h;
+    m->pad_x = pad_x;
+    m->pad_y = pad_y;
+    m->time_w = time_w;
+    m->gap_w = gap_w;
+    m->layout_w = layout_w;
+    m->width = 2 * pad_x + time_w + gap_w + layout_w;
+    m->height = cap_h + 2 * pad_y;
+}
+
+static void render_pill_background(Display *d, Pixmap pix, GC gc, Visual *visual,
+                                   int depth, const XRenderPictFormat *fmt,
+                                   int width, int height,
+                                   uint8_t bg_r, uint8_t bg_g, uint8_t bg_b,
+                                   float bg_opacity) {
+    if (depth != 32 || !fmt) {
+        unsigned long pixel = ((unsigned long)bg_r << 16) |
+                              ((unsigned long)bg_g << 8) |
+                              (unsigned long)bg_b;
+        XSetForeground(d, gc, pixel);
+        XFillRectangle(d, pix, gc, 0, 0, (unsigned int)width, (unsigned int)height);
+        return;
+    }
+
+    size_t buf_size = (size_t)width * (size_t)height * sizeof(uint32_t);
+    char *raw = malloc(buf_size);
+    if (!raw) {
+        return;
+    }
+    uint32_t *pixels = (uint32_t *)raw;
+
+    float radius = (float)height * 0.30f;
+    if (radius < 4.0f) {
+        radius = 4.0f;
+    }
+    if (radius > (float)height * 0.5f) {
+        radius = (float)height * 0.5f;
+    }
+    if (radius > (float)width * 0.5f) {
+        radius = (float)width * 0.5f;
+    }
+
+    float cx = (float)width * 0.5f;
+    float cy = (float)height * 0.5f;
+    float hx = cx - radius;
+    float hy = cy - radius;
+
+    for (int y = 0; y < height; y++) {
+        float qy = fabsf(((float)y + 0.5f) - cy) - hy;
+        float out_y = (qy > 0.0f) ? qy : 0.0f;
+
+        for (int x = 0; x < width; x++) {
+            float qx = fabsf(((float)x + 0.5f) - cx) - hx;
+            float out_x = (qx > 0.0f) ? qx : 0.0f;
+            float inside = (qx > qy) ? ((qx < 0.0f) ? qx : 0.0f)
+                                     : ((qy < 0.0f) ? qy : 0.0f);
+            float dist = sqrtf(out_x * out_x + out_y * out_y) + inside - radius;
+
+            float cov = 0.5f - dist;
+            if (cov <= 0.0f) {
+                pixels[y * width + x] = 0U;
+                continue;
+            }
+            if (cov > 1.0f) {
+                cov = 1.0f;
+            }
+
+            float alpha = bg_opacity * cov;
+            uint32_t a8 = (uint32_t)(alpha * 255.0f + 0.5f);
+            uint32_t r8 = (uint32_t)((float)bg_r * alpha + 0.5f);
+            uint32_t g8 = (uint32_t)((float)bg_g * alpha + 0.5f);
+            uint32_t b8 = (uint32_t)((float)bg_b * alpha + 0.5f);
+
+            pixels[y * width + x] =
+                ((a8 & (uint32_t)fmt->direct.alphaMask) << fmt->direct.alpha) |
+                ((r8 & (uint32_t)fmt->direct.redMask) << fmt->direct.red) |
+                ((g8 & (uint32_t)fmt->direct.greenMask) << fmt->direct.green) |
+                ((b8 & (uint32_t)fmt->direct.blueMask) << fmt->direct.blue);
+        }
+    }
+
+    XImage *img = XCreateImage(d, visual, 32, ZPixmap, 0, raw,
+                               (unsigned int)width, (unsigned int)height, 32,
+                               width * (int)sizeof(uint32_t));
+    if (img) {
+        XPutImage(d, pix, gc, img, 0, 0, 0, 0,
+                  (unsigned int)width, (unsigned int)height);
+        XDestroyImage(img); // Frees raw buffer
+    } else {
+        free(raw);
+    }
+}
+
+static void update_locked_size_hints(Display *d, Window w,
+                                     int win_x, int win_y,
+                                     int width, int height,
+                                     int set_position) {
+    XSizeHints hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.flags = PMinSize | PMaxSize;
+    hints.min_width = hints.max_width = width;
+    hints.min_height = hints.max_height = height;
+    if (set_position) {
+        hints.flags |= USPosition | PPosition;
+        hints.x = win_x;
+        hints.y = win_y;
+    }
+    XSetWMNormalHints(d, w, &hints);
 }
 
 static int get_state_dir(char *buf, size_t len) {
@@ -121,7 +358,6 @@ static int get_pid_file_path(char *buf, size_t len) {
     return (n > 0 && (size_t)n < len);
 }
 
-// Returns 1 if an active instance was found and stopped, 0 if none was running.
 static int stop_running_instance(void) {
     char path[PATH_MAX];
     if (!get_pid_file_path(path, sizeof(path))) {
@@ -134,7 +370,6 @@ static int stop_running_instance(void) {
     }
 
     if (flock(fd, LOCK_EX | LOCK_NB) == 0) {
-        // Lock succeeded, meaning no live process holds it (stale PID file)
         flock(fd, LOCK_UN);
         close(fd);
         unlink(path);
@@ -157,8 +392,7 @@ static int stop_running_instance(void) {
         return (errno == ESRCH) ? 0 : 1;
     }
 
-    // Wait up to 500 ms for the previous instance to flush state and exit
-    struct timespec req = {0, 10 * 1000 * 1000L}; // 10 ms
+    struct timespec req = {0, 10 * 1000 * 1000L};
     for (int i = 0; i < 50; i++) {
         if (kill((pid_t)pid, 0) != 0 && errno == ESRCH) {
             break;
@@ -596,22 +830,55 @@ int main(int argc, char **argv) {
 
     int s = DefaultScreen(d);
     Window root = RootWindow(d, s);
-    int w_width = 140, w_height = 34;
+
+    // Load font first so initial window dimensions match font & HiDPI metrics
+    XftFont *font = XftFontOpenName(d, s, DEFAULT_FONT_PATTERN);
+    if (!font) {
+        font = XftFontOpenName(d, s, "monospace-18:bold");
+    }
+    if (!font) {
+        fprintf(stderr, "xclock_tiny: failed to load Xft font\n");
+        XCloseDisplay(d);
+        release_instance_lock(&lock_fd, pid_path);
+        notify_parent(&ready_write_fd, 1);
+        return 1;
+    }
+
+    PillMetrics metrics;
+    compute_pill_metrics(d, font, NULL, NULL, 1, &metrics);
+
+    int depth = DefaultDepth(d, s);
+    XRenderPictFormat *pict_fmt = NULL;
+    Visual *visual = find_argb_visual(d, s, &depth, &pict_fmt);
+    int has_argb = (visual != NULL);
+    Colormap cmap;
+    int own_cmap = 0;
+
+    if (has_argb) {
+        cmap = XCreateColormap(d, root, visual, AllocNone);
+        own_cmap = 1;
+    } else {
+        visual = DefaultVisual(d, s);
+        cmap = DefaultColormap(d, s);
+    }
 
     int win_x = 10, win_y = 10;
     int pos_restored = load_window_position(&win_x, &win_y);
 
-    Window w = XCreateSimpleWindow(d, root, win_x, win_y,
-                                   (unsigned int)w_width, (unsigned int)w_height,
-                                   0, 0, BlackPixel(d, s));
+    XSetWindowAttributes attrs;
+    memset(&attrs, 0, sizeof(attrs));
+    attrs.colormap = cmap;
+    attrs.border_pixel = 0;
+    attrs.background_pixel = has_argb ? 0UL : BlackPixel(d, s);
 
-    // Request exact user-specified position from the window manager
-    XSizeHints size_hints;
-    memset(&size_hints, 0, sizeof(size_hints));
-    size_hints.flags = USPosition | PPosition;
-    size_hints.x = win_x;
-    size_hints.y = win_y;
-    XSetWMNormalHints(d, w, &size_hints);
+    Window w = XCreateWindow(
+        d, root, win_x, win_y,
+        (unsigned int)metrics.width, (unsigned int)metrics.height,
+        0, depth, InputOutput, visual,
+        CWColormap | CWBorderPixel | CWBackPixel, &attrs);
+
+    update_locked_size_hints(d, w, win_x, win_y,
+                             metrics.width, metrics.height, 1);
 
     // Prevent stealing keyboard focus from active windows / games
     XWMHints *wm_hints = XAllocWMHints();
@@ -627,7 +894,6 @@ int main(int argc, char **argv) {
     XChangeProperty(d, w, atom_user_time, XA_CARDINAL, 32, PropModeReplace,
                     (unsigned char *)&user_time, 1);
 
-    // Associate PID with window
     unsigned long pid_val = (unsigned long)getpid();
     Atom atom_pid = XInternAtom(d, "_NET_WM_PID", False);
     XChangeProperty(d, w, atom_pid, XA_CARDINAL, 32, PropModeReplace,
@@ -639,11 +905,13 @@ int main(int argc, char **argv) {
     XChangeProperty(d, w, atom_motif, atom_motif, 32, PropModeReplace,
                     (unsigned char *)&motif_hints, 5);
 
-    // Set opacity 0.80 (0xcccccccc)
-    unsigned long opacity = 0xccccccccUL;
-    Atom atom_opacity = XInternAtom(d, "_NET_WM_WINDOW_OPACITY", False);
-    XChangeProperty(d, w, atom_opacity, XA_CARDINAL, 32, PropModeReplace,
-                    (unsigned char *)&opacity, 1);
+    // Only use whole-window opacity fallback when 32-bit ARGB visual is absent
+    if (!has_argb) {
+        unsigned long opacity = (unsigned long)(DEFAULT_BG_OPACITY * (double)0xFFFFFFFFUL);
+        Atom atom_opacity = XInternAtom(d, "_NET_WM_WINDOW_OPACITY", False);
+        XChangeProperty(d, w, atom_opacity, XA_CARDINAL, 32, PropModeReplace,
+                        (unsigned char *)&opacity, 1);
+    }
 
     // Set EWMH window type (UTILITY hides from Alt-Tab/Dash while staying movable)
     Atom atom_wtype = XInternAtom(d, "_NET_WM_WINDOW_TYPE", False);
@@ -690,56 +958,75 @@ int main(int argc, char **argv) {
         XFree(class_hint);
     }
 
-    // Handle WM_DELETE_WINDOW cleanly
     Atom wm_delete = XInternAtom(d, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(d, w, &wm_delete, 1);
 
-    // Set window title and map
     XStoreName(d, w, "TinyClock");
     long event_mask = ExposureMask | StructureNotifyMask;
     if (!click_through) {
         event_mask |= ButtonPressMask;
     }
     XSelectInput(d, w, event_mask);
-    XMapWindow(d, w);
 
-    XftFont *font = XftFontOpenName(d, s, "Cascadia Code-18:bold");
-    if (!font) {
-        font = XftFontOpenName(d, s, "monospace-18:bold");
-    }
-    if (!font) {
-        fprintf(stderr, "xclock_tiny: failed to load Xft font\n");
-        XDestroyWindow(d, w);
-        XCloseDisplay(d);
-        release_instance_lock(&lock_fd, pid_path);
-        notify_parent(&ready_write_fd, 1);
-        return 1;
-    }
+    uint8_t fg_r = 255, fg_g = 255, fg_b = 255;
+    parse_hex_color(DEFAULT_TEXT_COLOR, &fg_r, &fg_g, &fg_b);
+    uint8_t bg_r = 0, bg_g = 0, bg_b = 0;
+    parse_hex_color(DEFAULT_BG_COLOR, &bg_r, &bg_g, &bg_b);
+    float bg_opacity = DEFAULT_BG_OPACITY;
 
-    Visual *visual = DefaultVisual(d, s);
-    Colormap cmap = DefaultColormap(d, s);
-    XftColor col;
-    if (!XftColorAllocName(d, visual, cmap, "#ffffff", &col)) {
-        fprintf(stderr, "xclock_tiny: failed to allocate color\n");
+    XRenderColor xrc = {
+        .red = (unsigned short)(fg_r * 257U),
+        .green = (unsigned short)(fg_g * 257U),
+        .blue = (unsigned short)(fg_b * 257U),
+        .alpha = 0xffffU
+    };
+    XftColor fg_col;
+    if (!XftColorAllocValue(d, visual, cmap, &xrc, &fg_col)) {
+        fprintf(stderr, "xclock_tiny: failed to allocate text color\n");
         XftFontClose(d, font);
         XDestroyWindow(d, w);
+        if (own_cmap) {
+            XFreeColormap(d, cmap);
+        }
         XCloseDisplay(d);
         release_instance_lock(&lock_fd, pid_path);
         notify_parent(&ready_write_fd, 1);
         return 1;
     }
 
-    XftDraw *draw = XftDrawCreate(d, w, visual, cmap);
+    // Double-buffered offscreen pixmaps: bg_pixmap caches the smooth rounded pill,
+    // back_pixmap composites crisp 100% opaque text without window flicker.
+    Pixmap bg_pixmap = XCreatePixmap(
+        d, w, (unsigned int)metrics.width, (unsigned int)metrics.height,
+        (unsigned int)depth);
+    Pixmap back_pixmap = XCreatePixmap(
+        d, w, (unsigned int)metrics.width, (unsigned int)metrics.height,
+        (unsigned int)depth);
+    GC gc = XCreateGC(d, bg_pixmap, 0, NULL);
+
+    render_pill_background(d, bg_pixmap, gc, visual, depth, pict_fmt,
+                           metrics.width, metrics.height,
+                           bg_r, bg_g, bg_b, bg_opacity);
+
+    XftDraw *draw = XftDrawCreate(d, back_pixmap, visual, cmap);
     if (!draw) {
         fprintf(stderr, "xclock_tiny: failed to create XftDraw\n");
-        XftColorFree(d, visual, cmap, &col);
+        XFreeGC(d, gc);
+        XFreePixmap(d, back_pixmap);
+        XFreePixmap(d, bg_pixmap);
+        XftColorFree(d, visual, cmap, &fg_col);
         XftFontClose(d, font);
         XDestroyWindow(d, w);
+        if (own_cmap) {
+            XFreeColormap(d, cmap);
+        }
         XCloseDisplay(d);
         release_instance_lock(&lock_fd, pid_path);
         notify_parent(&ready_write_fd, 1);
         return 1;
     }
+
+    XMapWindow(d, w);
 
     char current_layout[8] = "";
     char last_layout[8] = "";
@@ -757,8 +1044,8 @@ int main(int argc, char **argv) {
 
     char s_t[9] = "";
     char current_s_t[9] = "";
-    char final_str[24] = "";
     int force_redraw = 1;
+    int need_present = 0;
     int mapped = 0;
     int pos_dirty = 0;
     int x11_fd = ConnectionNumber(d);
@@ -800,7 +1087,7 @@ int main(int argc, char **argv) {
                 start_wm_move(d, root, w, atom_moveresize,
                               e.xbutton.x_root, e.xbutton.y_root);
             } else if (e.type == Expose && e.xexpose.count == 0) {
-                force_redraw = 1;
+                need_present = 1;
             } else if (e.type == ClientMessage &&
                        (Atom)e.xclient.data.l[0] == wm_delete) {
                 g_running = 0;
@@ -824,12 +1111,65 @@ int main(int argc, char **argv) {
             strcpy(last_layout, current_layout);
             force_redraw = 0;
 
-            snprintf(final_str, sizeof(final_str), "%s %s", s_t, current_layout);
+            PillMetrics new_m;
+            compute_pill_metrics(d, font, s_t, current_layout, 1, &new_m);
+            if (new_m.width != metrics.width || new_m.height != metrics.height) {
+                metrics = new_m;
+                update_locked_size_hints(d, w, win_x, win_y,
+                                         metrics.width, metrics.height, 0);
+                XResizeWindow(d, w,
+                              (unsigned int)metrics.width,
+                              (unsigned int)metrics.height);
+                if (click_through) {
+                    XShapeCombineRectangles(d, w, ShapeInput, 0, 0, NULL, 0,
+                                            ShapeSet, YXBanded);
+                }
 
-            XClearWindow(d, w);
-            XftDrawStringUtf8(draw, &col, font, 15, 25,
-                              (const FcChar8 *)final_str, (int)strlen(final_str));
+                XFreePixmap(d, bg_pixmap);
+                XFreePixmap(d, back_pixmap);
+                bg_pixmap = XCreatePixmap(
+                    d, w, (unsigned int)metrics.width, (unsigned int)metrics.height,
+                    (unsigned int)depth);
+                back_pixmap = XCreatePixmap(
+                    d, w, (unsigned int)metrics.width, (unsigned int)metrics.height,
+                    (unsigned int)depth);
+                render_pill_background(d, bg_pixmap, gc, visual, depth, pict_fmt,
+                                       metrics.width, metrics.height,
+                                       bg_r, bg_g, bg_b, bg_opacity);
+                XftDrawChange(draw, back_pixmap);
+            }
+
+            XCopyArea(d, bg_pixmap, back_pixmap, gc, 0, 0,
+                      (unsigned int)metrics.width, (unsigned int)metrics.height,
+                      0, 0);
+
+            int time_x = metrics.pad_x;
+            int time_y = (metrics.height + metrics.cap_h) / 2;
+            XftDrawStringUtf8(draw, &fg_col, font, time_x, time_y,
+                              (const FcChar8 *)s_t, (int)strlen(s_t));
+
+            if (current_layout[0] != '\0') {
+                int lay_len = (int)strlen(current_layout);
+                XGlyphInfo lay_ext;
+                XftTextExtentsUtf8(d, font, (const FcChar8 *)current_layout,
+                                   lay_len, &lay_ext);
+                int slot_x = metrics.pad_x + metrics.time_w + metrics.gap_w;
+                int lay_x = slot_x + (metrics.layout_w - (int)lay_ext.width) / 2 +
+                            lay_ext.x;
+                int lay_y = (metrics.height + metrics.x_h) / 2;
+                XftDrawStringUtf8(draw, &fg_col, font, lay_x, lay_y,
+                                  (const FcChar8 *)current_layout, lay_len);
+            }
+
+            need_present = 1;
+        }
+
+        if (need_present) {
+            XCopyArea(d, back_pixmap, w, gc, 0, 0,
+                      (unsigned int)metrics.width, (unsigned int)metrics.height,
+                      0, 0);
             XFlush(d);
+            need_present = 0;
         }
 
         struct pollfd fds[2];
@@ -870,9 +1210,15 @@ int main(int argc, char **argv) {
 
     stop_layout_monitor(&monitor_fd, &monitor_pid);
     XftDrawDestroy(draw);
-    XftColorFree(d, visual, cmap, &col);
+    XFreeGC(d, gc);
+    XFreePixmap(d, back_pixmap);
+    XFreePixmap(d, bg_pixmap);
+    XftColorFree(d, visual, cmap, &fg_col);
     XftFontClose(d, font);
     XDestroyWindow(d, w);
+    if (own_cmap) {
+        XFreeColormap(d, cmap);
+    }
     XCloseDisplay(d);
     release_instance_lock(&lock_fd, pid_path);
     return 0;

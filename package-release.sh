@@ -74,7 +74,7 @@ echo "==> Building a fresh release binary..."
 # shellcheck disable=SC2046
 "${CC_BIN}" -Wall -Wextra -O2 -DXCLOCK_TINY_VERSION="\"${VERSION}\"" \
     "${SOURCE_FILE}" -o "${BUILT_BIN}" \
-    $(pkg-config --cflags --libs x11 xft xext)
+    $(pkg-config --cflags --libs x11 xft xext xrender) -lm
 
 [ -x "${BUILT_BIN}" ] || { echo "Error: build failed, '${BUILT_BIN}' not found." >&2; exit 1; }
 

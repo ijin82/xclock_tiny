@@ -36,12 +36,12 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ## Phase 3: Visual Quality, Fonts & HiDPI
 
-- [ ] **32-bit ARGB visual & smooth rounded pill background**
+- [x] **32-bit ARGB visual & smooth rounded pill background**
   - Replace 24-bit `XCreateSimpleWindow` + `_NET_WM_WINDOW_OPACITY` (which dims both the background and the text) with a 32-bit `TrueColor` ARGB visual (`XMatchVisualInfo`).
   - Render a translucent background (`rgba(0, 0, 0, 0.75)`) with smooth anti-aliased rounded corners (via `XRender` or lightweight primitives) while keeping the foreground text **100% opaque white** for maximum contrast.
-- [ ] **Robust monospace font fallback chain**
+- [x] **Robust monospace font fallback chain**
   - Replace hardcoded `"Cascadia Code-18:bold"` with a safe monospace fallback list: `"Cascadia Code,Adwaita Mono,JetBrains Mono,DejaVu Sans Mono,monospace-18:bold"`.
-- [ ] **Dynamic window sizing & text centering (`XftTextExtentsUtf8`)**
+- [x] **Dynamic window sizing & text centering (`XftTextExtentsUtf8`)**
   - Measure rendered string extents dynamically instead of hardcoding `140x34` and `(15, 25)`, preventing clipped or off-center text under custom fonts or HiDPI `Xft.dpi` scaling.
 
 ---

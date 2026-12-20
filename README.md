@@ -25,13 +25,13 @@ Install development packages first:
 
 ```bash
 # ALT Linux
-sudo apt-get install gcc pkg-config libX11-devel libXft-devel libXext-devel
+sudo apt-get install gcc pkg-config libX11-devel libXft-devel libXext-devel libXrender-devel
 
 # Debian / Ubuntu
-sudo apt install gcc pkg-config libx11-dev libxft-dev libxext-dev
+sudo apt install gcc pkg-config libx11-dev libxft-dev libxext-dev libxrender-dev
 
 # Fedora
-sudo dnf install gcc pkgconf-pkg-config libX11-devel libXft-devel libXext-devel
+sudo dnf install gcc pkgconf-pkg-config libX11-devel libXft-devel libXext-devel libXrender-devel
 ```
 
 Build, install, or create a release archive:

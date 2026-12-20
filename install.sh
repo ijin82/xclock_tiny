@@ -77,7 +77,7 @@ check_deps() {
         || die "pkg-config not found. Install pkg-config."
 
     local pkg
-    for pkg in x11 xft xext; do
+    for pkg in x11 xft xext xrender; do
         pkg-config --exists "${pkg}" 2>/dev/null \
             || die "Development files for '${pkg}' not found (e.g. libX11-devel / libx11-dev)."
     done
@@ -86,6 +86,7 @@ check_deps() {
     echo "    x11:        $(pkg-config --modversion x11)"
     echo "    xft:        $(pkg-config --modversion xft)"
     echo "    xext:       $(pkg-config --modversion xext)"
+    echo "    xrender:    $(pkg-config --modversion xrender)"
 }
 
 build_app() {
@@ -99,7 +100,7 @@ build_app() {
     # shellcheck disable=SC2046
     "${CC_BIN}" -Wall -Wextra -O2 "${ver_flag[@]}" \
         "${SOURCE_FILE}" -o "${TARGET_BIN}" \
-        $(pkg-config --cflags --libs x11 xft xext)
+        $(pkg-config --cflags --libs x11 xft xext xrender) -lm
 }
 
 # --- icons ------------------------------------------------------------------

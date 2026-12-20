@@ -3,10 +3,10 @@ APP        := xclock_tiny
 VERSION    := $(shell xargs < VERSION 2>/dev/null || echo v0.2.0)
 CC         ?= gcc
 PKG_CONFIG ?= pkg-config
-PKGS       := x11 xft xext
+PKGS       := x11 xft xext xrender
 CFLAGS     ?= -Wall -Wextra -O2
 CPPFLAGS   := -DXCLOCK_TINY_VERSION=\"$(VERSION)\" $(shell $(PKG_CONFIG) --cflags $(PKGS))
-LDLIBS     := $(shell $(PKG_CONFIG) --libs $(PKGS))
+LDLIBS     := $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 
 .DEFAULT_GOAL := build
 

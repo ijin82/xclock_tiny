@@ -83,7 +83,7 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 
 ## Phase 6: Modular Refactoring (`src/`)
 
-- [ ] **Split monolithic `xclock_tiny.c` into clean modules under `src/` (zero behavior change)**
+- [x] **Split monolithic `xclock_tiny.c` into clean modules under `src/` (zero behavior change)**
   - `src/app.h` — shared structs (`VisualStyle`, `AppConfig`, `TimerPreset`, `ActiveTimer`), limits, and X11 surface state.
   - `src/main.c` — CLI parsing, background daemonization, single-instance `flock`, and unified `poll()` event loop.
   - `src/config.c` / `src/config.h` — XDG paths and atomic load/save for `config`, `position`, and `timers.conf`.
@@ -92,7 +92,7 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
   - `src/layout.c` / `src/layout.h` — GNOME keyboard layout query and persistent non-blocking `gsettings monitor` subprocess.
   - `src/menu.c` / `src/menu.h` — reusable N-item dark popup context menu (shared between the main clock menu and countdown timer menus).
   - `src/settings_ui.c` / `src/settings_ui.h` — reusable `VisualStyle` editor dialog.
-- [ ] **Update `Makefile`, `install.sh`, and `package-release.sh` for multi-file `src/*.c` compilation**
+- [x] **Update `Makefile`, `install.sh`, and `package-release.sh` for multi-file `src/*.c` compilation**
   - Keep producing a single standalone `xclock_tiny` binary with `-Wall -Wextra -O2` and zero warnings.
 
 ---

@@ -1,0 +1,68 @@
+#ifndef XCLOCK_TINY_APP_H
+#define XCLOCK_TINY_APP_H
+
+#include <X11/Xft/Xft.h>
+#include <X11/Xlib.h>
+#include <X11/extensions/Xrender.h>
+#include <stdint.h>
+
+#ifndef XCLOCK_TINY_VERSION
+#define XCLOCK_TINY_VERSION "v0.4.0"
+#endif
+
+#define DEFAULT_FONT_FAMILY "Cascadia Code"
+#define DEFAULT_FONT_SIZE 18
+#define MIN_FONT_SIZE 8
+#define MAX_FONT_SIZE 72
+#define DEFAULT_SHOW_LAYOUT 1
+#define DEFAULT_TEXT_COLOR "#ffffff"
+#define DEFAULT_BG_COLOR "#000000"
+#define DEFAULT_BG_OPACITY_PCT 80
+#define MIN_OPACITY_PCT 10
+#define MAX_OPACITY_PCT 100
+
+typedef struct {
+    char font_family[128];
+    int font_size;
+    char text_color[8];
+    char bg_color[8];
+    int opacity_pct;
+} VisualStyle;
+
+typedef struct {
+    VisualStyle style;
+    int show_layout;
+} AppConfig;
+
+typedef struct {
+    int width;
+    int height;
+    int pad_x;
+    int pad_y;
+    int cap_h;
+    int x_h;
+    int time_w;
+    int gap_w;
+    int layout_w;
+} PillMetrics;
+
+typedef struct {
+    Display *d;
+    int screen;
+    Window w;
+    Visual *visual;
+    Colormap cmap;
+    int depth;
+    int has_argb;
+    XRenderPictFormat *pict_fmt;
+    XftFont *font;
+    XftColor fg_col;
+    Pixmap bg_pixmap;
+    Pixmap back_pixmap;
+    GC gc;
+    XftDraw *draw;
+    PillMetrics metrics;
+    int click_through;
+} ClockSurface;
+
+#endif

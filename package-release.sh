@@ -2,8 +2,8 @@
 # XClock Tiny release packaging: fresh release build, strip, tar.gz archive, and SHA-256 checksum.
 #
 #   ./package-release.sh            — use the version from VERSION
-#   ./package-release.sh v0.2.0     — set this version in VERSION/xclock_tiny.c and package
-#   VERSION=v0.2.0 ./package-release.sh
+#   ./package-release.sh v0.4.0     — set this version in VERSION/src/app.h and package
+#   VERSION=v0.4.0 ./package-release.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,12 +12,13 @@ cd "${SCRIPT_DIR}"
 APP_NAME="xclock_tiny"
 ARCHIVE_BASE="xclock-tiny"
 DIST_DIR="${SCRIPT_DIR}/dist"
-SOURCE_FILE="${SCRIPT_DIR}/${APP_NAME}.c"
+SOURCE_DIR="${SCRIPT_DIR}/src"
+APP_HEADER="${SOURCE_DIR}/app.h"
 BUILT_BIN="${SCRIPT_DIR}/${APP_NAME}"
 CC_BIN="${CC:-gcc}"
 
-[ -f "${SOURCE_FILE}" ] || {
-    echo "Error: ${APP_NAME}.c not found. Run this script from a source checkout." >&2
+[ -f "${SOURCE_DIR}/main.c" ] || {
+    echo "Error: src/main.c not found. Run this script from a source checkout." >&2
     exit 1
 }
 
@@ -53,7 +54,7 @@ fi
 if [ "${VERSION_SPECIFIED}" = true ]; then
     echo "==> Setting project version to ${VERSION}..."
     printf '%s\n' "${VERSION}" > VERSION
-    sed -i "s/^#define XCLOCK_TINY_VERSION \".*\"/#define XCLOCK_TINY_VERSION \"${VERSION}\"/" "${SOURCE_FILE}"
+    sed -i "s/^#define XCLOCK_TINY_VERSION \".*\"/#define XCLOCK_TINY_VERSION \"${VERSION}\"/" "${APP_HEADER}"
 else
     [ -f "VERSION" ] || { echo "Error: VERSION file is missing." >&2; exit 1; }
 fi
@@ -72,8 +73,8 @@ echo "=================================================="
 
 echo "==> Building a fresh release binary..."
 # shellcheck disable=SC2046
-"${CC_BIN}" -Wall -Wextra -O2 -DXCLOCK_TINY_VERSION="\"${VERSION}\"" \
-    "${SOURCE_FILE}" -o "${BUILT_BIN}" \
+"${CC_BIN}" -Wall -Wextra -O2 -I"${SOURCE_DIR}" -DXCLOCK_TINY_VERSION="\"${VERSION}\"" \
+    "${SOURCE_DIR}"/*.c -o "${BUILT_BIN}" \
     $(pkg-config --cflags --libs x11 xft xext xrender fontconfig) -lm
 
 [ -x "${BUILT_BIN}" ] || { echo "Error: build failed, '${BUILT_BIN}' not found." >&2; exit 1; }

@@ -28,21 +28,22 @@ ICON_SIZES=(16 24 32 48 64 128 256 512)
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/${APP_SLUG}"
 STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/${APP_SLUG}"
 
-SOURCE_FILE="${SCRIPT_DIR}/${APP_NAME}.c"
+SOURCE_DIR="${SCRIPT_DIR}/src"
+APP_HEADER="${SOURCE_DIR}/app.h"
 ICON_SOURCE="${SCRIPT_DIR}/${APP_NAME}.png"
 TARGET_BIN="${SCRIPT_DIR}/${APP_NAME}"
 CC_BIN="${CC:-gcc}"
 
 is_source_checkout() {
-    [ -f "${SOURCE_FILE}" ]
+    [ -f "${SOURCE_DIR}/main.c" ]
 }
 
 # Project version without the leading "v".
 project_version() {
     if [ -f "${SCRIPT_DIR}/VERSION" ]; then
         xargs < "${SCRIPT_DIR}/VERSION" | sed 's/^v//'
-    elif is_source_checkout; then
-        sed -n 's/^#define XCLOCK_TINY_VERSION "v\{0,1\}\(.*\)"/\1/p' "${SOURCE_FILE}" | head -n 1
+    elif [ -f "${APP_HEADER}" ]; then
+        sed -n 's/^#define XCLOCK_TINY_VERSION "v\{0,1\}\(.*\)"/\1/p' "${APP_HEADER}" | head -n 1
     fi
 }
 
@@ -99,8 +100,8 @@ build_app() {
 
     info "Building ${APP_TITLE}..."
     # shellcheck disable=SC2046
-    "${CC_BIN}" -Wall -Wextra -O2 "${ver_flag[@]}" \
-        "${SOURCE_FILE}" -o "${TARGET_BIN}" \
+    "${CC_BIN}" -Wall -Wextra -O2 -I"${SOURCE_DIR}" "${ver_flag[@]}" \
+        "${SOURCE_DIR}"/*.c -o "${TARGET_BIN}" \
         $(pkg-config --cflags --libs x11 xft xext xrender fontconfig) -lm
 }
 
@@ -310,7 +311,7 @@ install_app() {
 
 rebuild_app() {
     is_source_checkout \
-        || die "rebuild is only available in a source checkout (${APP_NAME}.c not found)"
+        || die "rebuild is only available in a source checkout (src/main.c not found)"
 
     check_deps
     info "Cleaning previous build artifact..."

@@ -1,0 +1,762 @@
+#define _DEFAULT_SOURCE
+
+#include "settings_ui.h"
+#include "config.h"
+#include "render.h"
+
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
+#include <X11/keysym.h>
+#include <ctype.h>
+#include <fontconfig/fontconfig.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <unistd.h>
+
+#define DROPDOWN_VISIBLE_ROWS 6
+#define DROPDOWN_ROW_H 28
+
+static const char *const k_text_swatches[8] = {
+    "#ffffff", "#d8dee9", "#ffd166", "#06d6a0",
+    "#4cc9f0", "#ff6b6b", "#c77dff", "#111111"
+};
+
+static const char *const k_bg_swatches[8] = {
+    "#000000", "#1e1e2e", "#242933", "#0f2942",
+    "#1b3329", "#3b1c32", "#3d2b1f", "#f2f2f5"
+};
+
+enum {
+    HIT_NONE = 0,
+    HIT_FONT_PREV,
+    HIT_FONT_BOX,
+    HIT_FONT_NEXT,
+    HIT_SIZE_DEC,
+    HIT_SIZE_INC,
+    HIT_LAYOUT_TOGGLE,
+    HIT_TEXT_HEX,
+    HIT_BG_HEX,
+    HIT_OPACITY_DEC,
+    HIT_OPACITY_INC,
+    HIT_RESET_BTN,
+    HIT_CLOSE_BTN,
+    HIT_TEXT_SWATCH_BASE = 100,
+    HIT_BG_SWATCH_BASE = 200
+};
+
+void settings_dialog_init(SettingsDialog *sd) {
+    memset(sd, 0, sizeof(*sd));
+    sd->win = None;
+    sd->pix = None;
+    sd->dropdown_hover = -1;
+}
+
+static int point_in_rect(int px, int py, int rx, int ry, int rw, int rh) {
+    return (px >= rx && px < rx + rw && py >= ry && py < ry + rh);
+}
+
+static int settings_hit_test(const SettingsDialog *sd, int x, int y) {
+    if (sd->dropdown_open) {
+        return HIT_NONE;
+    }
+    if (point_in_rect(x, y, 155, 20, 32, 32)) return HIT_FONT_PREV;
+    if (point_in_rect(x, y, 191, 20, 183, 32)) return HIT_FONT_BOX;
+    if (point_in_rect(x, y, 378, 20, 32, 32)) return HIT_FONT_NEXT;
+
+    if (point_in_rect(x, y, 276, 68, 34, 32)) return HIT_SIZE_DEC;
+    if (point_in_rect(x, y, 376, 68, 34, 32)) return HIT_SIZE_INC;
+
+    if (point_in_rect(x, y, 352, 118, 58, 30)) return HIT_LAYOUT_TOGGLE;
+
+    if (point_in_rect(x, y, 308, 166, 102, 30)) return HIT_TEXT_HEX;
+    for (int i = 0; i < 8; i++) {
+        if (point_in_rect(x, y, 155 + i * 32, 202, 26, 22)) {
+            return HIT_TEXT_SWATCH_BASE + i;
+        }
+    }
+
+    if (point_in_rect(x, y, 308, 240, 102, 30)) return HIT_BG_HEX;
+    for (int i = 0; i < 8; i++) {
+        if (point_in_rect(x, y, 155 + i * 32, 276, 26, 22)) {
+            return HIT_BG_SWATCH_BASE + i;
+        }
+    }
+
+    if (point_in_rect(x, y, 276, 314, 34, 30)) return HIT_OPACITY_DEC;
+    if (point_in_rect(x, y, 376, 314, 34, 30)) return HIT_OPACITY_INC;
+
+    if (point_in_rect(x, y, 20, 358, 148, 32)) return HIT_RESET_BTN;
+    if (point_in_rect(x, y, 316, 358, 94, 32)) return HIT_CLOSE_BTN;
+
+    return HIT_NONE;
+}
+
+static void sync_settings_font_index(SettingsDialog *sd, const VisualStyle *style) {
+    sd->font_idx = -1;
+    for (int i = 0; i < sd->font_count; i++) {
+        if (strcasecmp(sd->fonts[i], style->font_family) == 0) {
+            sd->font_idx = i;
+            break;
+        }
+    }
+}
+
+void render_settings_dialog(Display *d, SettingsDialog *sd,
+                            const AppConfig *cfg) {
+    if (sd->win == None || !sd->canvas) {
+        return;
+    }
+
+    const VisualStyle *st = &cfg->style;
+
+    for (int i = 0; i < SETTINGS_W * SETTINGS_H; i++) {
+        sd->canvas[i] = 0x222226U;
+    }
+
+    const uint32_t btn_bg = 0x323238U;
+    const uint32_t btn_hover = 0x42424aU;
+    const uint32_t btn_border = 0x484852U;
+    const uint32_t accent = 0x3584e4U;
+
+    // Row 1: Font Family
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             155, 20, 32, 32, 7.0f,
+                             sd->hover_id == HIT_FONT_PREV ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             191, 20, 183, 32, 7.0f,
+                             sd->hover_id == HIT_FONT_BOX ? btn_hover : btn_bg,
+                             1.0f, 1, sd->dropdown_open ? accent : btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             378, 20, 32, 32, 7.0f,
+                             sd->hover_id == HIT_FONT_NEXT ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+
+    // Row 2: Font Size
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             276, 68, 34, 32, 7.0f,
+                             sd->hover_id == HIT_SIZE_DEC ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             314, 68, 58, 32, 7.0f, 0x2a2a2fU, 1.0f, 1, 0x3b3b42U);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             376, 68, 34, 32, 7.0f,
+                             sd->hover_id == HIT_SIZE_INC ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+
+    // Row 3: Show Keyboard Layout toggle switch
+    uint32_t sw_col = cfg->show_layout ? accent : 0x45454eU;
+    if (sd->hover_id == HIT_LAYOUT_TOGGLE && !cfg->show_layout) {
+        sw_col = 0x52525cU;
+    }
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             352, 118, 58, 30, 15.0f, sw_col, 1.0f, 0, 0);
+    int knob_x = cfg->show_layout ? (352 + 58 - 24 - 3) : (352 + 3);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             knob_x, 121, 24, 24, 12.0f, 0xffffffU, 1.0f, 0, 0);
+
+    // Row 4: Text Color hex box & swatches
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             308, 166, 102, 30, 7.0f, 0x2a2a2fU, 1.0f, 1,
+                             sd->focus == FOCUS_TEXT_HEX ? accent : btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             315, 173, 16, 16, 5.0f,
+                             hex_to_rgb_u32(st->text_color), 1.0f, 1, 0x606068U);
+    for (int i = 0; i < 8; i++) {
+        int sx = 155 + i * 32;
+        int selected = (strcasecmp(st->text_color, k_text_swatches[i]) == 0);
+        int hovered = (sd->hover_id == HIT_TEXT_SWATCH_BASE + i);
+        if (selected || hovered) {
+            canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                     sx - 2, 200, 30, 26, 7.0f,
+                                     selected ? accent : 0x686872U, 1.0f, 0, 0);
+        }
+        canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                 sx, 202, 26, 22, 5.0f,
+                                 hex_to_rgb_u32(k_text_swatches[i]),
+                                 1.0f, 1, 0x484850U);
+    }
+
+    // Row 5: Background Color hex box & swatches
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             308, 240, 102, 30, 7.0f, 0x2a2a2fU, 1.0f, 1,
+                             sd->focus == FOCUS_BG_HEX ? accent : btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             315, 247, 16, 16, 5.0f,
+                             hex_to_rgb_u32(st->bg_color), 1.0f, 1, 0x606068U);
+    for (int i = 0; i < 8; i++) {
+        int sx = 155 + i * 32;
+        int selected = (strcasecmp(st->bg_color, k_bg_swatches[i]) == 0);
+        int hovered = (sd->hover_id == HIT_BG_SWATCH_BASE + i);
+        if (selected || hovered) {
+            canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                     sx - 2, 274, 30, 26, 7.0f,
+                                     selected ? accent : 0x686872U, 1.0f, 0, 0);
+        }
+        canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                 sx, 276, 26, 22, 5.0f,
+                                 hex_to_rgb_u32(k_bg_swatches[i]),
+                                 1.0f, 1, 0x484850U);
+    }
+
+    // Row 6: Background Opacity
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             276, 314, 34, 30, 7.0f,
+                             sd->hover_id == HIT_OPACITY_DEC ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             314, 314, 58, 30, 7.0f, 0x2a2a2fU, 1.0f, 1, 0x3b3b42U);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             376, 314, 34, 30, 7.0f,
+                             sd->hover_id == HIT_OPACITY_INC ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+
+    // Bottom buttons: Reset Defaults & Close
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             20, 358, 148, 32, 7.0f,
+                             sd->hover_id == HIT_RESET_BTN ? btn_hover : btn_bg,
+                             1.0f, 1, btn_border);
+    canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                             316, 358, 94, 32, 7.0f,
+                             sd->hover_id == HIT_CLOSE_BTN ? 0x4892eeU : accent,
+                             1.0f, 0, 0);
+
+    if (!sd->dropdown_open) {
+        blit_rgb_canvas(d, sd->pix, sd->gc, sd->visual, sd->depth,
+                        sd->canvas, SETTINGS_W, SETTINGS_H);
+    } else {
+        int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
+        canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                 155, 55, 255, dd_h, 9.0f,
+                                 0x2a2a30U, 0.98f, 1, accent);
+        for (int r = 0; r < DROPDOWN_VISIBLE_ROWS; r++) {
+            int idx = sd->dropdown_scroll + r;
+            if (idx >= sd->font_count) {
+                break;
+            }
+            int ry = 59 + r * DROPDOWN_ROW_H;
+            if (idx == sd->font_idx || r == sd->dropdown_hover) {
+                uint32_t hl = (r == sd->dropdown_hover) ? accent : 0x3a3a44U;
+                canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                         159, ry, 238, DROPDOWN_ROW_H - 2,
+                                         6.0f, hl, 1.0f, 0, 0);
+            }
+        }
+        if (sd->font_count > DROPDOWN_VISIBLE_ROWS) {
+            int track_h = dd_h - 12;
+            int thumb_h = (track_h * DROPDOWN_VISIBLE_ROWS) / sd->font_count;
+            if (thumb_h < 18) thumb_h = 18;
+            int max_scroll = sd->font_count - DROPDOWN_VISIBLE_ROWS;
+            int thumb_y = 61 + ((track_h - thumb_h) * sd->dropdown_scroll) / max_scroll;
+            canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
+                                     401, thumb_y, 5, thumb_h, 2.5f,
+                                     0x70707cU, 1.0f, 0, 0);
+        }
+        blit_rgb_canvas(d, sd->pix, sd->gc, sd->visual, sd->depth,
+                        sd->canvas, SETTINGS_W, SETTINGS_H);
+    }
+
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                        20, 20, 130, 32, "Font Family");
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                        20, 68, 130, 32, "Font Size");
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                        20, 118, 200, 30, "Keyboard Layout");
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                        20, 166, 130, 30, "Text Color");
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                        20, 240, 130, 30, "Background");
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                        20, 314, 130, 30, "Opacity");
+
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                       155, 20, 32, 32, "<");
+    draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_ui,
+                        200, 20, 166, 32, st->font_family);
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                       378, 20, 32, 32, ">");
+
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_ui,
+                       20, 358, 148, 32, "Reset Defaults");
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                       316, 358, 94, 32, "Close");
+
+    if (!sd->dropdown_open) {
+        char size_str[16];
+        snprintf(size_str, sizeof(size_str), "%d", st->font_size);
+        draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                           276, 68, 34, 32, "-");
+        draw_centered_text(d, sd->draw, &sd->col_text, sd->font_ui,
+                           314, 68, 58, 32, size_str);
+        draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                           376, 68, 34, 32, "+");
+
+        draw_truncated_text(d, sd->draw, &sd->col_muted, sd->font_ui,
+                            314, 118, 34, 30, cfg->show_layout ? "On" : "Off");
+
+        char th_disp[12], bh_disp[12];
+        snprintf(th_disp, sizeof(th_disp), "%s%s",
+                 sd->text_hex_buf, sd->focus == FOCUS_TEXT_HEX ? "|" : "");
+        snprintf(bh_disp, sizeof(bh_disp), "%s%s",
+                 sd->bg_hex_buf, sd->focus == FOCUS_BG_HEX ? "|" : "");
+        draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
+                            337, 166, 70, 30, th_disp);
+        draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
+                            337, 240, 70, 30, bh_disp);
+    } else {
+        for (int r = 0; r < DROPDOWN_VISIBLE_ROWS; r++) {
+            int idx = sd->dropdown_scroll + r;
+            if (idx >= sd->font_count) {
+                break;
+            }
+            int ry = 59 + r * DROPDOWN_ROW_H;
+            draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_ui,
+                                168, ry, 224, DROPDOWN_ROW_H - 2,
+                                sd->fonts[idx]);
+        }
+    }
+
+    char op_str[16];
+    snprintf(op_str, sizeof(op_str), "%d%%", st->opacity_pct);
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                       276, 314, 34, 30, "-");
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_ui,
+                       314, 314, 58, 30, op_str);
+    draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
+                       376, 314, 34, 30, "+");
+
+    XCopyArea(d, sd->pix, sd->win, sd->gc, 0, 0, SETTINGS_W, SETTINGS_H, 0, 0);
+    XFlush(d);
+}
+
+void close_settings_dialog(Display *d, SettingsDialog *sd) {
+    if (sd->win == None) {
+        return;
+    }
+    if (sd->draw) {
+        XftDrawDestroy(sd->draw);
+        sd->draw = NULL;
+    }
+    if (sd->colors_allocated) {
+        XftColorFree(d, sd->visual, sd->cmap, &sd->col_text);
+        XftColorFree(d, sd->visual, sd->cmap, &sd->col_muted);
+        sd->colors_allocated = 0;
+    }
+    if (sd->font_ui) {
+        XftFontClose(d, sd->font_ui);
+        sd->font_ui = NULL;
+    }
+    if (sd->font_bold) {
+        XftFontClose(d, sd->font_bold);
+        sd->font_bold = NULL;
+    }
+    if (sd->font_mono) {
+        XftFontClose(d, sd->font_mono);
+        sd->font_mono = NULL;
+    }
+    if (sd->gc) {
+        XFreeGC(d, sd->gc);
+        sd->gc = NULL;
+    }
+    if (sd->pix != None) {
+        XFreePixmap(d, sd->pix);
+        sd->pix = None;
+    }
+    free(sd->canvas);
+    sd->canvas = NULL;
+    free_font_list(&sd->fonts, &sd->font_count);
+
+    XDestroyWindow(d, sd->win);
+    sd->win = None;
+    sd->dropdown_open = 0;
+    sd->focus = FOCUS_NONE;
+    sd->hover_id = HIT_NONE;
+    XFlush(d);
+}
+
+void open_settings_dialog(Display *d, int screen, Window root,
+                          const EwmhAtoms *atoms,
+                          SettingsDialog *sd, const AppConfig *cfg) {
+    if (sd->win != None) {
+        XMapRaised(d, sd->win);
+        XFlush(d);
+        return;
+    }
+
+    settings_dialog_init(sd);
+    sd->visual = DefaultVisual(d, screen);
+    sd->cmap = DefaultColormap(d, screen);
+    sd->depth = DefaultDepth(d, screen);
+
+    int sw = DisplayWidth(d, screen);
+    int sh = DisplayHeight(d, screen);
+    int wx = (sw - SETTINGS_W) / 2;
+    int wy = (sh - SETTINGS_H) / 2;
+    if (wx < 20) wx = 20;
+    if (wy < 40) wy = 40;
+
+    sd->win = XCreateSimpleWindow(d, root, wx, wy, SETTINGS_W, SETTINGS_H,
+                                  0, 0, 0x222226UL);
+
+    update_locked_size_hints(d, sd->win, wx, wy, SETTINGS_W, SETTINGS_H, 0);
+
+    XClassHint *ch = XAllocClassHint();
+    if (ch) {
+        ch->res_name = "xclocktiny";
+        ch->res_class = "XClockTiny";
+        XSetClassHint(d, sd->win, ch);
+        XFree(ch);
+    }
+
+    Atom dialog_type = atoms->wtype_dialog;
+    XChangeProperty(d, sd->win, atoms->wm_wtype, XA_ATOM, 32, PropModeReplace,
+                    (unsigned char *)&dialog_type, 1);
+
+    unsigned long pid_val = (unsigned long)getpid();
+    XChangeProperty(d, sd->win, atoms->wm_pid, XA_CARDINAL, 32, PropModeReplace,
+                    (unsigned char *)&pid_val, 1);
+
+    Atom wm_del = atoms->wm_delete;
+    XSetWMProtocols(d, sd->win, &wm_del, 1);
+    ewmh_set_window_title_utf8(d, sd->win, atoms,
+                               "XClock Tiny - Settings",
+                               "XClock Tiny — Settings");
+
+    XSelectInput(d, sd->win,
+                 ExposureMask | ButtonPressMask | PointerMotionMask | KeyPressMask);
+
+    sd->pix = XCreatePixmap(d, sd->win, SETTINGS_W, SETTINGS_H,
+                            (unsigned int)sd->depth);
+    sd->gc = XCreateGC(d, sd->pix, 0, NULL);
+    sd->canvas = malloc((size_t)SETTINGS_W * (size_t)SETTINGS_H * sizeof(uint32_t));
+    sd->draw = XftDrawCreate(d, sd->pix, sd->visual, sd->cmap);
+
+    sd->font_ui = XftFontOpen(
+        d, screen,
+        FC_FAMILY, XftTypeString, "Adwaita Sans",
+        FC_FAMILY, XftTypeString, "Cantarell",
+        FC_FAMILY, XftTypeString, "Noto Sans",
+        FC_FAMILY, XftTypeString, "DejaVu Sans",
+        FC_FAMILY, XftTypeString, "sans-serif",
+        FC_SIZE, XftTypeDouble, 10.5,
+        FC_WEIGHT, XftTypeInteger, FC_WEIGHT_REGULAR,
+        NULL);
+    sd->font_bold = XftFontOpen(
+        d, screen,
+        FC_FAMILY, XftTypeString, "Adwaita Sans",
+        FC_FAMILY, XftTypeString, "Cantarell",
+        FC_FAMILY, XftTypeString, "Noto Sans",
+        FC_FAMILY, XftTypeString, "DejaVu Sans",
+        FC_FAMILY, XftTypeString, "sans-serif",
+        FC_SIZE, XftTypeDouble, 10.5,
+        FC_WEIGHT, XftTypeInteger, FC_WEIGHT_BOLD,
+        NULL);
+    sd->font_mono = XftFontOpen(
+        d, screen,
+        FC_FAMILY, XftTypeString, "Adwaita Mono",
+        FC_FAMILY, XftTypeString, "Cascadia Code",
+        FC_FAMILY, XftTypeString, "DejaVu Sans Mono",
+        FC_FAMILY, XftTypeString, "monospace",
+        FC_SIZE, XftTypeDouble, 10.0,
+        FC_WEIGHT, XftTypeInteger, FC_WEIGHT_REGULAR,
+        NULL);
+
+    int c1 = alloc_xft_hex_color(d, sd->visual, sd->cmap, "#f2f2f5", &sd->col_text);
+    int c2 = alloc_xft_hex_color(d, sd->visual, sd->cmap, "#a6a6b0", &sd->col_muted);
+    sd->colors_allocated = (c1 && c2);
+
+    if (!sd->canvas || !sd->draw || !sd->font_ui || !sd->font_bold ||
+        !sd->font_mono || !sd->colors_allocated) {
+        if (c1 && !c2) {
+            XftColorFree(d, sd->visual, sd->cmap, &sd->col_text);
+        } else if (!c1 && c2) {
+            XftColorFree(d, sd->visual, sd->cmap, &sd->col_muted);
+        }
+        close_settings_dialog(d, sd);
+        return;
+    }
+
+    sd->fonts = list_system_fonts(&sd->font_count);
+    sync_settings_font_index(sd, &cfg->style);
+    strcpy(sd->text_hex_buf, cfg->style.text_color);
+    strcpy(sd->bg_hex_buf, cfg->style.bg_color);
+
+    XMapRaised(d, sd->win);
+    render_settings_dialog(d, sd, cfg);
+}
+
+int settings_dialog_handle_event(Display *d, SettingsDialog *sd,
+                                 AppConfig *cfg, const XEvent *orig_ev) {
+    if (sd->win == None) {
+        return SETTINGS_CHG_NONE;
+    }
+
+    XEvent e = *orig_ev;
+    VisualStyle *st = &cfg->style;
+    int chg = SETTINGS_CHG_NONE;
+
+    if (e.type == Expose && e.xexpose.count == 0) {
+        XCopyArea(d, sd->pix, sd->win, sd->gc,
+                  0, 0, SETTINGS_W, SETTINGS_H, 0, 0);
+        XFlush(d);
+        return SETTINGS_CHG_NONE;
+    }
+
+    if (e.type == MotionNotify) {
+        while (XCheckTypedWindowEvent(d, sd->win, MotionNotify, &e)) {
+        }
+        if (sd->dropdown_open) {
+            int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
+            int nh = -1;
+            if (point_in_rect(e.xmotion.x, e.xmotion.y, 159, 59, 238, dd_h - 8)) {
+                int r = (e.xmotion.y - 59) / DROPDOWN_ROW_H;
+                if (r >= 0 && r < DROPDOWN_VISIBLE_ROWS &&
+                    sd->dropdown_scroll + r < sd->font_count) {
+                    nh = r;
+                }
+            }
+            if (nh != sd->dropdown_hover) {
+                sd->dropdown_hover = nh;
+                render_settings_dialog(d, sd, cfg);
+            }
+        } else {
+            int nh = settings_hit_test(sd, e.xmotion.x, e.xmotion.y);
+            if (nh != sd->hover_id) {
+                sd->hover_id = nh;
+                render_settings_dialog(d, sd, cfg);
+            }
+        }
+        return SETTINGS_CHG_NONE;
+    }
+
+    if (e.type == ButtonPress) {
+        int bx = e.xbutton.x;
+        int by = e.xbutton.y;
+        unsigned int btn = e.xbutton.button;
+
+        if (btn == Button4 || btn == Button5) {
+            int dir = (btn == Button4) ? -1 : 1;
+            if (sd->dropdown_open) {
+                int max_sc = sd->font_count - DROPDOWN_VISIBLE_ROWS;
+                if (max_sc < 0) max_sc = 0;
+                int ns = sd->dropdown_scroll + dir * 2;
+                if (ns < 0) ns = 0;
+                if (ns > max_sc) ns = max_sc;
+                if (ns != sd->dropdown_scroll) {
+                    sd->dropdown_scroll = ns;
+                    render_settings_dialog(d, sd, cfg);
+                }
+            } else if (by >= 16 && by <= 56 && sd->font_count > 0) {
+                int idx = (sd->font_idx < 0) ? 0 : sd->font_idx;
+                idx = (idx + dir + sd->font_count) % sd->font_count;
+                sd->font_idx = idx;
+                snprintf(st->font_family, sizeof(st->font_family),
+                         "%s", sd->fonts[idx]);
+                chg |= SETTINGS_CHG_FONT;
+                render_settings_dialog(d, sd, cfg);
+            } else if (by >= 64 && by <= 106) {
+                int nsz = st->font_size - dir;
+                if (nsz >= MIN_FONT_SIZE && nsz <= MAX_FONT_SIZE) {
+                    st->font_size = nsz;
+                    chg |= SETTINGS_CHG_FONT;
+                    render_settings_dialog(d, sd, cfg);
+                }
+            } else if (by >= 310 && by <= 348) {
+                int nop = st->opacity_pct - dir * 5;
+                if (nop < MIN_OPACITY_PCT) nop = MIN_OPACITY_PCT;
+                if (nop > MAX_OPACITY_PCT) nop = MAX_OPACITY_PCT;
+                if (nop != st->opacity_pct) {
+                    st->opacity_pct = nop;
+                    chg |= SETTINGS_CHG_COLOR;
+                    render_settings_dialog(d, sd, cfg);
+                }
+            }
+            return chg;
+        }
+
+        if (btn != Button1) {
+            return SETTINGS_CHG_NONE;
+        }
+
+        if (sd->focus == FOCUS_TEXT_HEX) {
+            strcpy(sd->text_hex_buf, st->text_color);
+        } else if (sd->focus == FOCUS_BG_HEX) {
+            strcpy(sd->bg_hex_buf, st->bg_color);
+        }
+        sd->focus = FOCUS_NONE;
+
+        if (sd->dropdown_open) {
+            int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
+            if (point_in_rect(bx, by, 159, 59, 238, dd_h - 8)) {
+                int r = (by - 59) / DROPDOWN_ROW_H;
+                int idx = sd->dropdown_scroll + r;
+                if (r >= 0 && r < DROPDOWN_VISIBLE_ROWS && idx < sd->font_count) {
+                    sd->font_idx = idx;
+                    snprintf(st->font_family, sizeof(st->font_family),
+                             "%s", sd->fonts[idx]);
+                    chg |= SETTINGS_CHG_FONT;
+                }
+                sd->dropdown_open = 0;
+                sd->dropdown_hover = -1;
+            } else if (point_in_rect(bx, by, 397, 59, 13, dd_h - 8) &&
+                       sd->font_count > DROPDOWN_VISIBLE_ROWS) {
+                int max_sc = sd->font_count - DROPDOWN_VISIBLE_ROWS;
+                int ns = ((by - 59) * max_sc) / (dd_h - 12);
+                if (ns < 0) ns = 0;
+                if (ns > max_sc) ns = max_sc;
+                sd->dropdown_scroll = ns;
+            } else {
+                sd->dropdown_open = 0;
+                sd->dropdown_hover = -1;
+            }
+            render_settings_dialog(d, sd, cfg);
+            return chg;
+        }
+
+        int hit = settings_hit_test(sd, bx, by);
+        if (hit == HIT_FONT_PREV && sd->font_count > 0) {
+            int idx = (sd->font_idx <= 0)
+                          ? (sd->font_count - 1)
+                          : (sd->font_idx - 1);
+            sd->font_idx = idx;
+            snprintf(st->font_family, sizeof(st->font_family),
+                     "%s", sd->fonts[idx]);
+            chg |= SETTINGS_CHG_FONT;
+        } else if (hit == HIT_FONT_NEXT && sd->font_count > 0) {
+            int idx = (sd->font_idx < 0)
+                          ? 0
+                          : ((sd->font_idx + 1) % sd->font_count);
+            sd->font_idx = idx;
+            snprintf(st->font_family, sizeof(st->font_family),
+                     "%s", sd->fonts[idx]);
+            chg |= SETTINGS_CHG_FONT;
+        } else if (hit == HIT_FONT_BOX && sd->font_count > 0) {
+            sd->dropdown_open = 1;
+            sd->dropdown_hover = -1;
+            int sc = (sd->font_idx >= 0) ? (sd->font_idx - 2) : 0;
+            int max_sc = sd->font_count - DROPDOWN_VISIBLE_ROWS;
+            if (max_sc < 0) max_sc = 0;
+            if (sc < 0) sc = 0;
+            if (sc > max_sc) sc = max_sc;
+            sd->dropdown_scroll = sc;
+        } else if (hit == HIT_SIZE_DEC && st->font_size > MIN_FONT_SIZE) {
+            st->font_size--;
+            chg |= SETTINGS_CHG_FONT;
+        } else if (hit == HIT_SIZE_INC && st->font_size < MAX_FONT_SIZE) {
+            st->font_size++;
+            chg |= SETTINGS_CHG_FONT;
+        } else if (hit == HIT_LAYOUT_TOGGLE) {
+            cfg->show_layout = !cfg->show_layout;
+            chg |= SETTINGS_CHG_LAYOUT | SETTINGS_CHG_COLOR;
+        } else if (hit == HIT_TEXT_HEX) {
+            sd->focus = FOCUS_TEXT_HEX;
+        } else if (hit == HIT_BG_HEX) {
+            sd->focus = FOCUS_BG_HEX;
+        } else if (hit >= HIT_TEXT_SWATCH_BASE &&
+                   hit < HIT_TEXT_SWATCH_BASE + 8) {
+            strcpy(st->text_color, k_text_swatches[hit - HIT_TEXT_SWATCH_BASE]);
+            strcpy(sd->text_hex_buf, st->text_color);
+            chg |= SETTINGS_CHG_COLOR;
+        } else if (hit >= HIT_BG_SWATCH_BASE &&
+                   hit < HIT_BG_SWATCH_BASE + 8) {
+            strcpy(st->bg_color, k_bg_swatches[hit - HIT_BG_SWATCH_BASE]);
+            strcpy(sd->bg_hex_buf, st->bg_color);
+            chg |= SETTINGS_CHG_COLOR;
+        } else if (hit == HIT_OPACITY_DEC && st->opacity_pct > MIN_OPACITY_PCT) {
+            st->opacity_pct -= 5;
+            if (st->opacity_pct < MIN_OPACITY_PCT) {
+                st->opacity_pct = MIN_OPACITY_PCT;
+            }
+            chg |= SETTINGS_CHG_COLOR;
+        } else if (hit == HIT_OPACITY_INC && st->opacity_pct < MAX_OPACITY_PCT) {
+            st->opacity_pct += 5;
+            if (st->opacity_pct > MAX_OPACITY_PCT) {
+                st->opacity_pct = MAX_OPACITY_PCT;
+            }
+            chg |= SETTINGS_CHG_COLOR;
+        } else if (hit == HIT_RESET_BTN) {
+            set_default_config(cfg);
+            sync_settings_font_index(sd, st);
+            strcpy(sd->text_hex_buf, st->text_color);
+            strcpy(sd->bg_hex_buf, st->bg_color);
+            chg |= SETTINGS_CHG_FONT | SETTINGS_CHG_COLOR | SETTINGS_CHG_LAYOUT;
+        } else if (hit == HIT_CLOSE_BTN) {
+            close_settings_dialog(d, sd);
+            return SETTINGS_CHG_NONE;
+        }
+
+        render_settings_dialog(d, sd, cfg);
+        return chg;
+    }
+
+    if (e.type == KeyPress) {
+        char kbuf[16] = "";
+        KeySym ks = NoSymbol;
+        int klen = XLookupString(&e.xkey, kbuf, sizeof(kbuf) - 1, &ks, NULL);
+
+        if (ks == XK_Escape) {
+            if (sd->dropdown_open) {
+                sd->dropdown_open = 0;
+                render_settings_dialog(d, sd, cfg);
+            } else if (sd->focus != FOCUS_NONE) {
+                strcpy(sd->text_hex_buf, st->text_color);
+                strcpy(sd->bg_hex_buf, st->bg_color);
+                sd->focus = FOCUS_NONE;
+                render_settings_dialog(d, sd, cfg);
+            } else {
+                close_settings_dialog(d, sd);
+            }
+            return SETTINGS_CHG_NONE;
+        }
+
+        if (sd->focus != FOCUS_NONE) {
+            char *hbuf = (sd->focus == FOCUS_TEXT_HEX)
+                             ? sd->text_hex_buf
+                             : sd->bg_hex_buf;
+            char *target = (sd->focus == FOCUS_TEXT_HEX)
+                               ? st->text_color
+                               : st->bg_color;
+            size_t hlen = strlen(hbuf);
+
+            if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_Tab) {
+                strcpy(hbuf, target);
+                sd->focus = FOCUS_NONE;
+            } else if ((e.xkey.state & ControlMask) &&
+                       (ks == XK_u || ks == XK_U)) {
+                strcpy(hbuf, "#");
+            } else if (ks == XK_BackSpace) {
+                if (hlen > 1) {
+                    hbuf[hlen - 1] = '\0';
+                }
+            } else if (klen > 0) {
+                for (int i = 0; i < klen; i++) {
+                    unsigned char ch = (unsigned char)kbuf[i];
+                    if (ch == '#' && hlen <= 1) {
+                        strcpy(hbuf, "#");
+                        hlen = 1;
+                    } else if (isxdigit(ch)) {
+                        if (hlen == 0 || hlen == 7) {
+                            hbuf[0] = '#';
+                            hbuf[1] = '\0';
+                            hlen = 1;
+                        }
+                        if (hlen < 7) {
+                            hbuf[hlen++] = (char)tolower(ch);
+                            hbuf[hlen] = '\0';
+                        }
+                    }
+                }
+                if (strlen(hbuf) == 7) {
+                    strcpy(target, hbuf);
+                    chg |= SETTINGS_CHG_COLOR;
+                }
+            }
+            render_settings_dialog(d, sd, cfg);
+            return chg;
+        }
+    }
+
+    return SETTINGS_CHG_NONE;
+}

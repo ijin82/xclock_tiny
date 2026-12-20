@@ -1,0 +1,595 @@
+#define _DEFAULT_SOURCE
+
+#include "app.h"
+#include "config.h"
+#include "ewmh.h"
+#include "layout.h"
+#include "menu.h"
+#include "render.h"
+#include "settings_ui.h"
+
+#include <fcntl.h>
+#include <getopt.h>
+#include <limits.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MENU_TARGET_MAIN_CLOCK (-1)
+
+static volatile sig_atomic_t g_running = 1;
+
+static void handle_signal(int sig) {
+    (void)sig;
+    g_running = 0;
+}
+
+static void print_usage(const char *prog) {
+    printf("Usage: %s [OPTIONS]\n\n"
+           "Options:\n"
+           "  -S, --settings          Open the settings dialog on startup\n"
+           "  -c, --click-through     Pass all mouse clicks through the clock window\n"
+           "  -t, --toggle            Stop running instance if active, otherwise start\n"
+           "  -q, --quit              Stop running instance and exit\n"
+           "  -f, --font <FAMILY>     Override font family for this session\n"
+           "  -z, --size <8-72>       Override font size for this session\n"
+           "  -L, --no-layout         Hide keyboard layout indicator for this session\n"
+           "  -T, --text-color <HEX>  Override text color (#RRGGBB)\n"
+           "  -B, --bg-color <HEX>    Override background color (#RRGGBB)\n"
+           "  -o, --opacity <10-100>  Override background opacity percentage\n"
+           "  -F, --foreground        Stay attached to the terminal (do not daemonize)\n"
+           "  -v, --version           Show version information and exit\n"
+           "  -h, --help              Show this help message and exit\n",
+           prog);
+}
+
+static int ms_until_next_minute(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0) {
+        return 1000;
+    }
+    long rem_sec = 60 - (ts.tv_sec % 60);
+    long ms = rem_sec * 1000L - (ts.tv_nsec / 1000000L) + 5L;
+    if (ms < 1L) {
+        ms = 1L;
+    }
+    return (int)ms;
+}
+
+static void detach_stdio(void) {
+    int devnull = open("/dev/null", O_RDWR);
+    if (devnull >= 0) {
+        dup2(devnull, STDIN_FILENO);
+        dup2(devnull, STDOUT_FILENO);
+        dup2(devnull, STDERR_FILENO);
+        if (devnull > STDERR_FILENO) {
+            close(devnull);
+        }
+    }
+}
+
+static void notify_parent(int *ready_fd, char status) {
+    if (*ready_fd >= 0) {
+        ssize_t n = write(*ready_fd, &status, 1);
+        (void)n;
+        close(*ready_fd);
+        *ready_fd = -1;
+    }
+}
+
+int main(int argc, char **argv) {
+    AppConfig cfg;
+    load_config(&cfg);
+
+    int click_through = 0;
+    int open_settings_on_start = 0;
+    int opt_toggle = 0;
+    int opt_quit = 0;
+    int foreground = 0;
+
+    static const struct option long_opts[] = {
+        {"settings", no_argument, NULL, 'S'},
+        {"click-through", no_argument, NULL, 'c'},
+        {"toggle", no_argument, NULL, 't'},
+        {"quit", no_argument, NULL, 'q'},
+        {"font", required_argument, NULL, 'f'},
+        {"size", required_argument, NULL, 'z'},
+        {"no-layout", no_argument, NULL, 'L'},
+        {"text-color", required_argument, NULL, 'T'},
+        {"bg-color", required_argument, NULL, 'B'},
+        {"opacity", required_argument, NULL, 'o'},
+        {"foreground", no_argument, NULL, 'F'},
+        {"version", no_argument, NULL, 'v'},
+        {"help", no_argument, NULL, 'h'},
+        {NULL, 0, NULL, 0}
+    };
+
+    int opt;
+    while ((opt = getopt_long(argc, argv, "Sctqf:z:LT:B:o:Fvh",
+                              long_opts, NULL)) != -1) {
+        switch (opt) {
+            case 'S':
+                open_settings_on_start = 1;
+                break;
+            case 'c':
+                click_through = 1;
+                break;
+            case 't':
+                opt_toggle = 1;
+                break;
+            case 'q':
+                opt_quit = 1;
+                break;
+            case 'f':
+                if (optarg && optarg[0] != '\0') {
+                    snprintf(cfg.style.font_family,
+                             sizeof(cfg.style.font_family), "%s", optarg);
+                }
+                break;
+            case 'z': {
+                int sz = atoi(optarg);
+                if (sz >= MIN_FONT_SIZE && sz <= MAX_FONT_SIZE) {
+                    cfg.style.font_size = sz;
+                }
+                break;
+            }
+            case 'L':
+                cfg.show_layout = 0;
+                break;
+            case 'T':
+                normalize_hex_color(optarg, cfg.style.text_color,
+                                    cfg.style.text_color);
+                break;
+            case 'B':
+                normalize_hex_color(optarg, cfg.style.bg_color,
+                                    cfg.style.bg_color);
+                break;
+            case 'o': {
+                double v = atof(optarg);
+                int pct = (v > 0.0 && v <= 1.0) ? (int)(v * 100.0 + 0.5)
+                                                : atoi(optarg);
+                if (pct >= MIN_OPACITY_PCT && pct <= MAX_OPACITY_PCT) {
+                    cfg.style.opacity_pct = pct;
+                }
+                break;
+            }
+            case 'F':
+                foreground = 1;
+                break;
+            case 'v':
+                printf("xclock_tiny %s\n", XCLOCK_TINY_VERSION);
+                return 0;
+            case 'h':
+                print_usage(argv[0]);
+                return 0;
+            default:
+                print_usage(argv[0]);
+                return 1;
+        }
+    }
+
+    int stopped = stop_running_instance();
+    if (opt_quit) {
+        return 0;
+    }
+    if (opt_toggle && stopped) {
+        return 0;
+    }
+
+    int ready_write_fd = -1;
+    if (!foreground) {
+        int ready_pipe[2];
+        if (pipe(ready_pipe) < 0) {
+            perror("xclock_tiny: pipe");
+            return 1;
+        }
+        fcntl(ready_pipe[0], F_SETFD, FD_CLOEXEC);
+        fcntl(ready_pipe[1], F_SETFD, FD_CLOEXEC);
+
+        pid_t bg_pid = fork();
+        if (bg_pid < 0) {
+            perror("xclock_tiny: fork");
+            close(ready_pipe[0]);
+            close(ready_pipe[1]);
+            return 1;
+        }
+        if (bg_pid > 0) {
+            close(ready_pipe[1]);
+            char status = 1;
+            ssize_t n = read(ready_pipe[0], &status, 1);
+            close(ready_pipe[0]);
+            return (n == 1 && status == 0) ? 0 : 1;
+        }
+
+        close(ready_pipe[0]);
+        ready_write_fd = ready_pipe[1];
+        setsid();
+    }
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = handle_signal;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    signal(SIGHUP, SIG_IGN);
+
+    char pid_path[PATH_MAX] = "";
+    int lock_fd = acquire_instance_lock(pid_path, sizeof(pid_path));
+
+    Display *d = XOpenDisplay(NULL);
+    if (!d) {
+        fprintf(stderr, "xclock_tiny: cannot open X display\n");
+        release_instance_lock(&lock_fd, pid_path);
+        notify_parent(&ready_write_fd, 1);
+        return 1;
+    }
+
+    EwmhAtoms atoms;
+    ewmh_init_atoms(d, &atoms);
+
+    ClockSurface cs;
+    memset(&cs, 0, sizeof(cs));
+    cs.d = d;
+    cs.screen = DefaultScreen(d);
+    cs.click_through = click_through;
+    Window root = RootWindow(d, cs.screen);
+
+    cs.font = load_clock_font(d, cs.screen,
+                              cfg.style.font_family, cfg.style.font_size);
+    if (!cs.font) {
+        fprintf(stderr, "xclock_tiny: failed to load Xft font\n");
+        XCloseDisplay(d);
+        release_instance_lock(&lock_fd, pid_path);
+        notify_parent(&ready_write_fd, 1);
+        return 1;
+    }
+
+    compute_pill_metrics(d, cs.font, NULL, NULL, cfg.show_layout, &cs.metrics);
+
+    cs.depth = DefaultDepth(d, cs.screen);
+    cs.visual = find_argb_visual(d, cs.screen, &cs.depth, &cs.pict_fmt);
+    cs.has_argb = (cs.visual != NULL);
+    int own_cmap = 0;
+
+    if (cs.has_argb) {
+        cs.cmap = XCreateColormap(d, root, cs.visual, AllocNone);
+        own_cmap = 1;
+    } else {
+        cs.visual = DefaultVisual(d, cs.screen);
+        cs.cmap = DefaultColormap(d, cs.screen);
+    }
+
+    int win_x = 10, win_y = 10;
+    int pos_restored = load_window_position(&win_x, &win_y);
+
+    XSetWindowAttributes attrs;
+    memset(&attrs, 0, sizeof(attrs));
+    attrs.colormap = cs.cmap;
+    attrs.border_pixel = 0;
+    attrs.background_pixel = cs.has_argb ? 0UL : BlackPixel(d, cs.screen);
+
+    cs.w = XCreateWindow(
+        d, root, win_x, win_y,
+        (unsigned int)cs.metrics.width, (unsigned int)cs.metrics.height,
+        0, cs.depth, InputOutput, cs.visual,
+        CWColormap | CWBorderPixel | CWBackPixel, &attrs);
+
+    update_locked_size_hints(d, cs.w, win_x, win_y,
+                             cs.metrics.width, cs.metrics.height, 1);
+    ewmh_configure_overlay_window(d, cs.w, &atoms, "TinyClock",
+                                  cs.has_argb, cfg.style.opacity_pct,
+                                  click_through);
+
+    if (!alloc_xft_hex_color(d, cs.visual, cs.cmap,
+                             cfg.style.text_color, &cs.fg_col)) {
+        fprintf(stderr, "xclock_tiny: failed to allocate text color\n");
+        XftFontClose(d, cs.font);
+        XDestroyWindow(d, cs.w);
+        if (own_cmap) {
+            XFreeColormap(d, cs.cmap);
+        }
+        XCloseDisplay(d);
+        release_instance_lock(&lock_fd, pid_path);
+        notify_parent(&ready_write_fd, 1);
+        return 1;
+    }
+
+    cs.bg_pixmap = XCreatePixmap(
+        d, cs.w,
+        (unsigned int)cs.metrics.width, (unsigned int)cs.metrics.height,
+        (unsigned int)cs.depth);
+    cs.back_pixmap = XCreatePixmap(
+        d, cs.w,
+        (unsigned int)cs.metrics.width, (unsigned int)cs.metrics.height,
+        (unsigned int)cs.depth);
+    cs.gc = XCreateGC(d, cs.bg_pixmap, 0, NULL);
+
+    uint8_t bg_r = 0, bg_g = 0, bg_b = 0;
+    parse_hex_color(cfg.style.bg_color, &bg_r, &bg_g, &bg_b);
+    render_pill_background(d, cs.bg_pixmap, cs.gc, cs.visual, cs.depth,
+                           cs.pict_fmt, cs.metrics.width, cs.metrics.height,
+                           bg_r, bg_g, bg_b,
+                           (float)cfg.style.opacity_pct / 100.0f);
+
+    cs.draw = XftDrawCreate(d, cs.back_pixmap, cs.visual, cs.cmap);
+    if (!cs.draw) {
+        fprintf(stderr, "xclock_tiny: failed to create XftDraw\n");
+        XFreeGC(d, cs.gc);
+        XFreePixmap(d, cs.back_pixmap);
+        XFreePixmap(d, cs.bg_pixmap);
+        XftColorFree(d, cs.visual, cs.cmap, &cs.fg_col);
+        XftFontClose(d, cs.font);
+        XDestroyWindow(d, cs.w);
+        if (own_cmap) {
+            XFreeColormap(d, cs.cmap);
+        }
+        XCloseDisplay(d);
+        release_instance_lock(&lock_fd, pid_path);
+        notify_parent(&ready_write_fd, 1);
+        return 1;
+    }
+
+    XMapWindow(d, cs.w);
+
+    char current_layout[8] = "";
+    char last_layout[8] = "";
+    pid_t monitor_pid = -1;
+    int monitor_fd = -1;
+    char monitor_line[512];
+    size_t monitor_line_len = 0;
+
+    if (cfg.show_layout) {
+        init_keyboard_layout(current_layout, sizeof(current_layout));
+        monitor_fd = start_layout_monitor(&monitor_pid);
+    }
+
+    ContextMenu menu;
+    context_menu_init(&menu);
+
+    SettingsDialog settings;
+    settings_dialog_init(&settings);
+
+    if (open_settings_on_start) {
+        open_settings_dialog(d, cs.screen, root, &atoms, &settings, &cfg);
+    }
+
+    if (!foreground) {
+        detach_stdio();
+        notify_parent(&ready_write_fd, 0);
+    }
+
+    char s_t[9] = "";
+    char current_s_t[9] = "";
+    int force_redraw = 1;
+    int need_present = 0;
+    int mapped = 0;
+    int pos_dirty = 0;
+    int cfg_dirty = 0;
+    int x11_fd = ConnectionNumber(d);
+
+    while (g_running) {
+        while (XPending(d)) {
+            XEvent e;
+            XNextEvent(d, &e);
+
+            // 1. WM_DELETE_WINDOW routing
+            if (e.type == ClientMessage &&
+                (Atom)e.xclient.data.l[0] == atoms.wm_delete) {
+                if (settings.win != None && e.xclient.window == settings.win) {
+                    close_settings_dialog(d, &settings);
+                } else if (e.xclient.window == cs.w) {
+                    g_running = 0;
+                }
+                continue;
+            }
+
+            // 2. Active right-click context menu events
+            if (menu.win != None) {
+                int selected = -1;
+                int target_id = MENU_TARGET_MAIN_CLOCK;
+                MenuEventResult mr = context_menu_handle_event(
+                    d, &menu, cs.visual, cs.cmap, cs.depth, cs.pict_fmt,
+                    &e, &selected, &target_id);
+                if (mr == MENU_EVENT_SELECTED &&
+                    target_id == MENU_TARGET_MAIN_CLOCK) {
+                    if (selected == 0) {
+                        cfg.show_layout = !cfg.show_layout;
+                        if (cfg.show_layout) {
+                            init_keyboard_layout(current_layout,
+                                                 sizeof(current_layout));
+                            if (monitor_fd < 0) {
+                                monitor_line_len = 0;
+                                monitor_fd = start_layout_monitor(&monitor_pid);
+                            }
+                        } else {
+                            stop_layout_monitor(&monitor_fd, &monitor_pid);
+                        }
+                        refresh_pill_appearance(&cs, &cfg.style,
+                                                cfg.show_layout, win_x, win_y,
+                                                s_t, current_layout, 0, 1);
+                        if (settings.win != None) {
+                            render_settings_dialog(d, &settings, &cfg);
+                        }
+                        force_redraw = 1;
+                        cfg_dirty = 1;
+                    } else if (selected == 1) {
+                        open_settings_dialog(d, cs.screen, root, &atoms,
+                                             &settings, &cfg);
+                    } else if (selected == 2) {
+                        g_running = 0;
+                    }
+                }
+                if (mr != MENU_EVENT_NONE) {
+                    continue;
+                }
+            }
+
+            // 3. Settings dialog events
+            if (settings.win != None && e.xany.window == settings.win) {
+                int chg = settings_dialog_handle_event(d, &settings, &cfg, &e);
+                if (chg != SETTINGS_CHG_NONE) {
+                    if (chg & SETTINGS_CHG_LAYOUT) {
+                        if (cfg.show_layout) {
+                            init_keyboard_layout(current_layout,
+                                                 sizeof(current_layout));
+                            if (monitor_fd < 0) {
+                                monitor_line_len = 0;
+                                monitor_fd = start_layout_monitor(&monitor_pid);
+                            }
+                        } else {
+                            stop_layout_monitor(&monitor_fd, &monitor_pid);
+                        }
+                    }
+                    refresh_pill_appearance(&cs, &cfg.style, cfg.show_layout,
+                                            win_x, win_y, s_t, current_layout,
+                                            (chg & SETTINGS_CHG_FONT) != 0,
+                                            (chg & SETTINGS_CHG_COLOR) != 0);
+                    force_redraw = 1;
+                    cfg_dirty = 1;
+                }
+                continue;
+            }
+
+            // 4. Main clock window events
+            if (e.type == MapNotify && e.xmap.window == cs.w) {
+                ewmh_reinforce_overlay_states(d, root, cs.w, &atoms);
+                if (pos_restored) {
+                    XMoveWindow(d, cs.w, win_x, win_y);
+                    pos_restored = 0;
+                }
+                XFlush(d);
+                mapped = 1;
+            } else if (e.type == ConfigureNotify && e.xconfigure.window == cs.w) {
+                while (XCheckTypedWindowEvent(d, cs.w, ConfigureNotify, &e)) {
+                }
+                if (mapped) {
+                    Window child = None;
+                    int rx = 0, ry = 0;
+                    if (XTranslateCoordinates(d, cs.w, root, 0, 0,
+                                              &rx, &ry, &child)) {
+                        if (rx != win_x || ry != win_y) {
+                            win_x = rx;
+                            win_y = ry;
+                            pos_dirty = 1;
+                        }
+                    }
+                }
+            } else if (e.type == ButtonPress && e.xbutton.window == cs.w) {
+                if (e.xbutton.button == Button3) {
+                    const char *main_menu_items[3] = {
+                        cfg.show_layout ? "Hide Layout" : "Show Layout",
+                        "Settings...",
+                        "Quit"
+                    };
+                    open_context_menu(d, cs.screen, root, &atoms, &menu,
+                                      cs.visual, cs.cmap, cs.depth, cs.pict_fmt,
+                                      win_x, win_y, cs.metrics.height,
+                                      main_menu_items, 3,
+                                      MENU_TARGET_MAIN_CLOCK);
+                } else if (e.xbutton.button == Button1) {
+                    ewmh_start_move(d, root, cs.w, &atoms,
+                                    e.xbutton.x_root, e.xbutton.y_root);
+                }
+            } else if (e.type == Expose && e.xexpose.window == cs.w &&
+                       e.xexpose.count == 0) {
+                need_present = 1;
+            }
+        }
+
+        if (!g_running) {
+            break;
+        }
+
+        time_t t = time(NULL);
+        struct tm *tmp = localtime(&t);
+        if (tmp) {
+            strftime(current_s_t, sizeof(current_s_t), "%H:%M", tmp);
+        }
+
+        if (force_redraw ||
+            strcmp(current_s_t, s_t) != 0 ||
+            (cfg.show_layout && strcmp(current_layout, last_layout) != 0)) {
+            strcpy(s_t, current_s_t);
+            strcpy(last_layout, current_layout);
+            force_redraw = 0;
+
+            refresh_pill_appearance(&cs, &cfg.style, cfg.show_layout,
+                                    win_x, win_y, s_t, current_layout, 0, 0);
+            draw_pill_contents(&cs, s_t, current_layout, cfg.show_layout);
+            need_present = 1;
+        }
+
+        if (need_present) {
+            XCopyArea(d, cs.back_pixmap, cs.w, cs.gc, 0, 0,
+                      (unsigned int)cs.metrics.width,
+                      (unsigned int)cs.metrics.height, 0, 0);
+            XFlush(d);
+            need_present = 0;
+        }
+
+        struct pollfd fds[2];
+        nfds_t nfds = 1;
+        fds[0].fd = x11_fd;
+        fds[0].events = POLLIN;
+        fds[0].revents = 0;
+
+        if (monitor_fd >= 0) {
+            fds[1].fd = monitor_fd;
+            fds[1].events = POLLIN;
+            fds[1].revents = 0;
+            nfds = 2;
+        }
+
+        int timeout_ms = ms_until_next_minute();
+        if ((pos_dirty || cfg_dirty) && timeout_ms > 400) {
+            timeout_ms = 400;
+        }
+
+        int ret = poll(fds, nfds, timeout_ms);
+        if (ret == 0) {
+            if (pos_dirty) {
+                save_window_position(win_x, win_y);
+                pos_dirty = 0;
+            }
+            if (cfg_dirty) {
+                save_config(&cfg);
+                cfg_dirty = 0;
+            }
+        } else if (ret > 0 && nfds == 2 &&
+                   (fds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
+            if (!read_layout_monitor(monitor_fd, monitor_line, &monitor_line_len,
+                                     sizeof(monitor_line), current_layout,
+                                     sizeof(current_layout))) {
+                stop_layout_monitor(&monitor_fd, &monitor_pid);
+            }
+        }
+    }
+
+    if (pos_dirty) {
+        save_window_position(win_x, win_y);
+    }
+    if (cfg_dirty) {
+        save_config(&cfg);
+    }
+
+    close_context_menu(d, &menu, cs.visual, cs.cmap);
+    close_settings_dialog(d, &settings);
+    stop_layout_monitor(&monitor_fd, &monitor_pid);
+    XftDrawDestroy(cs.draw);
+    XFreeGC(d, cs.gc);
+    XFreePixmap(d, cs.back_pixmap);
+    XFreePixmap(d, cs.bg_pixmap);
+    XftColorFree(d, cs.visual, cs.cmap, &cs.fg_col);
+    XftFontClose(d, cs.font);
+    XDestroyWindow(d, cs.w);
+    if (own_cmap) {
+        XFreeColormap(d, cs.cmap);
+    }
+    XCloseDisplay(d);
+    release_instance_lock(&lock_fd, pid_path);
+    return 0;
+}

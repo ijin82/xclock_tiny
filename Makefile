@@ -1,12 +1,15 @@
 # XClock Tiny — build, install, uninstall, and release packaging.
 APP        := xclock_tiny
-VERSION    := $(shell xargs < VERSION 2>/dev/null || echo v0.2.0)
+VERSION    := $(shell xargs < VERSION 2>/dev/null || echo v0.4.0)
 CC         ?= gcc
 PKG_CONFIG ?= pkg-config
 PKGS       := x11 xft xext xrender fontconfig
 CFLAGS     ?= -Wall -Wextra -O2
-CPPFLAGS   := -DXCLOCK_TINY_VERSION=\"$(VERSION)\" $(shell $(PKG_CONFIG) --cflags $(PKGS))
+CPPFLAGS   := -Isrc -DXCLOCK_TINY_VERSION=\"$(VERSION)\" $(shell $(PKG_CONFIG) --cflags $(PKGS))
 LDLIBS     := $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
+
+SRCS       := $(wildcard src/*.c)
+HDRS       := $(wildcard src/*.h)
 
 .DEFAULT_GOAL := build
 
@@ -16,8 +19,8 @@ all: build
 
 build: $(APP)
 
-$(APP): $(APP).c VERSION
-	$(CC) $(CFLAGS) $(CPPFLAGS) $(APP).c -o $(APP) $(LDLIBS)
+$(APP): $(SRCS) $(HDRS) VERSION
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(SRCS) -o $(APP) $(LDLIBS)
 
 run: build
 	./$(APP)

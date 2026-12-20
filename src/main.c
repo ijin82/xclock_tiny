@@ -748,7 +748,7 @@ int main(int argc, char **argv) {
 
             refresh_pill_appearance(&cs, &cfg.style, cfg.show_layout,
                                     win_x, win_y, s_t, current_layout, 0, 0);
-            draw_pill_contents(&cs, s_t, current_layout, cfg.show_layout);
+            draw_pill_contents(&cs, s_t, current_layout, cfg.show_layout, 1);
             need_present = 1;
         }
 

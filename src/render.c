@@ -510,7 +510,8 @@ void refresh_pill_appearance(ClockSurface *cs, const VisualStyle *style,
 }
 
 void draw_pill_contents(ClockSurface *cs, const char *primary_str,
-                        const char *secondary_str, int show_secondary) {
+                        const char *secondary_str, int show_secondary,
+                        int center_secondary_xheight) {
     XCopyArea(cs->d, cs->bg_pixmap, cs->back_pixmap, cs->gc, 0, 0,
               (unsigned int)cs->metrics.width,
               (unsigned int)cs->metrics.height, 0, 0);
@@ -529,7 +530,9 @@ void draw_pill_contents(ClockSurface *cs, const char *primary_str,
         int lay_x = slot_x +
                     (cs->metrics.layout_w - (int)lay_ext.width) / 2 +
                     lay_ext.x;
-        int lay_y = (cs->metrics.height + cs->metrics.x_h) / 2;
+        int lay_y = center_secondary_xheight
+                        ? (cs->metrics.height + cs->metrics.x_h) / 2
+                        : time_y;
         XftDrawStringUtf8(cs->draw, &cs->fg_col, cs->font, lay_x, lay_y,
                           (const FcChar8 *)secondary_str, lay_len);
     }

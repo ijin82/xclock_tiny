@@ -56,6 +56,7 @@ void refresh_pill_appearance(ClockSurface *cs, const VisualStyle *style,
                              int reload_font, int reload_colors);
 
 void draw_pill_contents(ClockSurface *cs, const char *primary_str,
-                        const char *secondary_str, int show_secondary);
+                        const char *secondary_str, int show_secondary,
+                        int center_secondary_xheight);
 
 #endif

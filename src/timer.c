@@ -470,7 +470,7 @@ int timer_manager_start(TimerManager *tm, Display *d, int screen, Window root,
     XMapWindow(d, cs->w);
 
     draw_pill_contents(cs, init_time,
-                       show_lbl ? t->cfg.name : "", show_lbl);
+                       show_lbl ? t->cfg.name : "", show_lbl, 0);
     strcpy(t->last_time_str, init_time);
     snprintf(t->last_label_str, sizeof(t->last_label_str), "%s",
              show_lbl ? t->cfg.name : "");
@@ -642,7 +642,7 @@ void timer_manager_tick(TimerManager *tm, UiLang lang) {
             refresh_pill_appearance(&t->surface, &effective, show_lbl,
                                     t->win_x, t->win_y, time_str, lbl,
                                     0, color_changed);
-            draw_pill_contents(&t->surface, time_str, lbl, show_lbl);
+            draw_pill_contents(&t->surface, time_str, lbl, show_lbl, 0);
             t->need_present = 1;
         }
 

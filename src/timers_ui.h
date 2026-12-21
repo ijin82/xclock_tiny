@@ -4,7 +4,7 @@
 #include "app.h"
 #include "ewmh.h"
 
-#define TIMERS_W 488
+#define TIMERS_W 512
 #define TIMERS_H 442
 
 #define TIMERS_ACT_NONE           0

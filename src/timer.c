@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include <fcntl.h>
+#include <fontconfig/fontconfig.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,6 +127,7 @@ void timer_preset_init_from_clock(TimerPreset *p, const AppConfig *clock_cfg,
     p->show_name = 0;
     p->show_seconds = 1;
     p->notify = 1;
+    p->show_tooltip = 0;
     p->notify_msg[0] = '\0';
     p->style = clock_cfg->style;
 }
@@ -235,8 +237,200 @@ static void format_timer_countdown(int64_t rem_ms, int show_seconds,
     }
 }
 
+static void timer_tooltip_init(TimerTooltip *tip) {
+    memset(tip, 0, sizeof(*tip));
+    tip->win = None;
+    tip->tip_timer = -1;
+}
+
 void timer_manager_init(TimerManager *tm) {
     memset(tm, 0, sizeof(*tm));
+    timer_tooltip_init(&tm->tooltip);
+}
+
+static void timer_tooltip_destroy(TimerTooltip *tip) {
+    if (tip->draw) {
+        XftDrawDestroy(tip->draw);
+        tip->draw = NULL;
+    }
+    if (tip->colors_allocated) {
+        XftColorFree(tip->d, tip->visual, tip->cmap, &tip->fg);
+        XftColorFree(tip->d, tip->visual, tip->cmap, &tip->bg);
+        tip->colors_allocated = 0;
+    }
+    if (tip->font) {
+        XftFontClose(tip->d, tip->font);
+        tip->font = NULL;
+    }
+    if (tip->win != None && tip->d) {
+        XDestroyWindow(tip->d, tip->win);
+        tip->win = None;
+    }
+    timer_tooltip_init(tip);
+}
+
+static void timer_tooltip_hide(TimerTooltip *tip) {
+    if (tip->win != None && tip->d) {
+        XUnmapWindow(tip->d, tip->win);
+        XFlush(tip->d);
+    }
+    tip->tip_timer = -1;
+}
+
+static int timer_tooltip_ensure(TimerTooltip *tip, ActiveTimer *t) {
+    if (tip->win != None) {
+        return 1;
+    }
+
+    Display *d = t->surface.d;
+    int screen = t->surface.screen;
+    tip->d = d;
+    tip->screen = screen;
+    tip->visual = DefaultVisual(d, screen);
+    tip->cmap = DefaultColormap(d, screen);
+    tip->depth = DefaultDepth(d, screen);
+    tip->tip_timer = -1;
+
+    tip->font = XftFontOpen(
+        d, screen,
+        FC_FAMILY, XftTypeString, "Adwaita Sans",
+        FC_FAMILY, XftTypeString, "Cantarell",
+        FC_FAMILY, XftTypeString, "Noto Sans",
+        FC_FAMILY, XftTypeString, "DejaVu Sans",
+        FC_FAMILY, XftTypeString, "sans-serif",
+        FC_SIZE, XftTypeDouble, 10.0,
+        FC_WEIGHT, XftTypeInteger, FC_WEIGHT_REGULAR,
+        NULL);
+    if (!tip->font) {
+        tip->font = XftFontOpenName(d, screen, "sans-10");
+    }
+    if (!tip->font) {
+        timer_tooltip_init(tip);
+        return 0;
+    }
+
+    int fg_ok = alloc_xft_hex_color(d, tip->visual, tip->cmap,
+                                    "#f2f2f5", &tip->fg);
+    if (!fg_ok) {
+        timer_tooltip_destroy(tip);
+        return 0;
+    }
+    int bg_ok = alloc_xft_hex_color(d, tip->visual, tip->cmap,
+                                    "#202026", &tip->bg);
+    if (!bg_ok) {
+        XftColorFree(d, tip->visual, tip->cmap, &tip->fg);
+        timer_tooltip_destroy(tip);
+        return 0;
+    }
+    tip->colors_allocated = 1;
+
+    XSetWindowAttributes attrs;
+    memset(&attrs, 0, sizeof(attrs));
+    attrs.override_redirect = True;
+    attrs.event_mask = ExposureMask;
+    attrs.background_pixel = 0x202026UL;
+    attrs.colormap = tip->cmap;
+    attrs.border_pixel = 0;
+    tip->win = XCreateWindow(
+        d, RootWindow(d, screen), 0, 0, 1, 1, 0,
+        tip->depth, InputOutput, tip->visual,
+        CWOverrideRedirect | CWEventMask | CWBackPixel | CWColormap |
+            CWBorderPixel,
+        &attrs);
+    if (tip->win == None) {
+        timer_tooltip_destroy(tip);
+        return 0;
+    }
+    tip->draw = XftDrawCreate(d, tip->win, tip->visual, tip->cmap);
+    if (!tip->draw) {
+        timer_tooltip_destroy(tip);
+        return 0;
+    }
+    return 1;
+}
+
+static void timer_tooltip_render(TimerTooltip *tip) {
+    if (tip->win == None || !tip->draw) {
+        return;
+    }
+    XftDrawRect(tip->draw, &tip->bg, 0, 0,
+                (unsigned int)tip->width, (unsigned int)tip->height);
+    int pad_x = 8;
+    int pad_y = 5;
+    XftDrawStringUtf8(tip->draw, &tip->fg, tip->font,
+                      pad_x, pad_y + tip->font->ascent,
+                      (const FcChar8 *)tip->text,
+                      (int)strlen(tip->text));
+    XFlush(tip->d);
+}
+
+static void timer_tooltip_show(TimerManager *tm, int idx) {
+    if (idx < 0 || idx >= MAX_ACTIVE_TIMERS || !tm->items[idx].active) {
+        return;
+    }
+    ActiveTimer *t = &tm->items[idx];
+    if (!timer_tooltip_ensure(&tm->tooltip, t)) {
+        return;
+    }
+    TimerTooltip *tip = &tm->tooltip;
+
+    if (t->cfg.name[0] != '\0') {
+        snprintf(tip->text, sizeof(tip->text), "%s", t->cfg.name);
+    } else {
+        format_preset_short_duration(t->cfg.duration_sec,
+                                     tip->text, sizeof(tip->text));
+    }
+
+    XGlyphInfo ext;
+    XftTextExtentsUtf8(tip->d, tip->font, (const FcChar8 *)tip->text,
+                       (int)strlen(tip->text), &ext);
+    int pad_x = 8;
+    int pad_y = 5;
+    int w = ext.xOff + 2 * pad_x;
+    int h = tip->font->ascent + tip->font->descent + 2 * pad_y;
+    if (w < 20) {
+        w = 20;
+    }
+
+    if (w != tip->width || h != tip->height) {
+        tip->width = w;
+        tip->height = h;
+        XResizeWindow(tip->d, tip->win, (unsigned int)w, (unsigned int)h);
+    }
+
+    int sw = DisplayWidth(tip->d, tip->screen);
+    int sh = DisplayHeight(tip->d, tip->screen);
+    int x = t->win_x;
+    int y = t->win_y + t->surface.metrics.height + 6;
+    if (y + h > sh - 4) {
+        y = t->win_y - h - 6;
+    }
+    if (y < 4) {
+        y = 4;
+    }
+    if (x + w > sw - 4) {
+        x = sw - w - 4;
+    }
+    if (x < 4) {
+        x = 4;
+    }
+
+    XMoveWindow(tip->d, tip->win, x, y);
+    timer_tooltip_render(tip);
+    XMapRaised(tip->d, tip->win);
+    tip->tip_timer = idx;
+    XFlush(tip->d);
+}
+
+int timer_manager_handle_tooltip_event(TimerManager *tm, const XEvent *e) {
+    TimerTooltip *tip = &tm->tooltip;
+    if (tip->win == None || e->xany.window != tip->win) {
+        return 0;
+    }
+    if (e->type == Expose && e->xexpose.count == 0) {
+        timer_tooltip_render(tip);
+    }
+    return 1;
 }
 
 void timer_manager_stop(TimerManager *tm, int idx) {
@@ -246,6 +440,9 @@ void timer_manager_stop(TimerManager *tm, int idx) {
     ActiveTimer *t = &tm->items[idx];
     if (!t->active) {
         return;
+    }
+    if (tm->tooltip.tip_timer == idx) {
+        timer_tooltip_hide(&tm->tooltip);
     }
 
     ClockSurface *cs = &t->surface;
@@ -278,6 +475,7 @@ void timer_manager_destroy_all(TimerManager *tm) {
             timer_manager_stop(tm, i);
         }
     }
+    timer_tooltip_destroy(&tm->tooltip);
 }
 
 static int position_collides(const TimerManager *tm, int x, int y) {
@@ -428,6 +626,9 @@ int timer_manager_start(TimerManager *tm, Display *d, int screen, Window root,
                              cs->metrics.width, cs->metrics.height, 1);
     ewmh_configure_overlay_window(d, cs->w, atoms, "TinyClockTimer",
                                   has_argb, t->cfg.style.opacity_pct, 0);
+    XSelectInput(d, cs->w,
+                 ExposureMask | StructureNotifyMask | ButtonPressMask |
+                     EnterWindowMask | LeaveWindowMask);
 
     if (!alloc_xft_hex_color(d, visual, cmap,
                              t->cfg.style.text_color, &cs->fg_col)) {
@@ -533,6 +734,9 @@ void timer_manager_apply_slot_update(TimerManager *tm, int idx,
         return;
     }
     ActiveTimer *t = &tm->items[idx];
+    if (tm->tooltip.tip_timer == idx) {
+        timer_tooltip_hide(&tm->tooltip);
+    }
     t->cfg = *updated;
     t->duration_ms = (int64_t)t->cfg.duration_sec * 1000LL;
     if (t->duration_ms < 1000LL) {
@@ -761,7 +965,20 @@ void timer_manager_handle_window_event(TimerManager *tm, int idx,
                 }
             }
         }
+    } else if (e.type == EnterNotify) {
+        if (e.xcrossing.mode == NotifyNormal) {
+            if (tm->items[idx].cfg.show_tooltip) {
+                timer_tooltip_show(tm, idx);
+            } else {
+                timer_tooltip_hide(&tm->tooltip);
+            }
+        }
+    } else if (e.type == LeaveNotify) {
+        if (e.xcrossing.mode == NotifyNormal) {
+            timer_tooltip_hide(&tm->tooltip);
+        }
     } else if (e.type == ButtonPress) {
+        timer_tooltip_hide(&tm->tooltip);
         if (e.xbutton.button == Button3) {
             *out_open_menu = 1;
         } else if (e.xbutton.button == Button1) {

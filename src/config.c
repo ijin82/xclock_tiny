@@ -513,6 +513,7 @@ static void init_single_preset(TimerPreset *p, int id, const char *name,
     p->show_name = 0;
     p->show_seconds = 1;
     p->notify = 1;
+    p->show_tooltip = 0;
     p->notify_msg[0] = '\0';
     p->style = *base_style;
     if (override_text_hex) {
@@ -591,6 +592,7 @@ void load_timer_presets(TimerPresetList *list, const AppConfig *clock_cfg) {
                 cur->show_name = 0;
                 cur->show_seconds = 1;
                 cur->notify = 1;
+                cur->show_tooltip = 0;
                 cur->style = fallback_style;
             } else {
                 cur = NULL;
@@ -639,6 +641,8 @@ void load_timer_presets(TimerPresetList *list, const AppConfig *clock_cfg) {
             cur->show_seconds = (atoi(val) != 0);
         } else if (strcmp(key, "notify") == 0) {
             cur->notify = (atoi(val) != 0);
+        } else if (strcmp(key, "show_tooltip") == 0) {
+            cur->show_tooltip = (atoi(val) != 0);
         } else if (strcmp(key, "notify_msg") == 0) {
             snprintf(cur->notify_msg, sizeof(cur->notify_msg), "%s", val);
         } else if (strcmp(key, "font_family") == 0 && val[0] != '\0') {
@@ -705,6 +709,7 @@ void save_timer_presets(const TimerPresetList *list) {
                     "show_name=%d\n"
                     "show_seconds=%d\n"
                     "notify=%d\n"
+                    "show_tooltip=%d\n"
                     "notify_msg=%s\n"
                     "font_family=%s\n"
                     "font_size=%d\n"
@@ -718,6 +723,7 @@ void save_timer_presets(const TimerPresetList *list) {
                     p->show_name ? 1 : 0,
                     p->show_seconds ? 1 : 0,
                     p->notify ? 1 : 0,
+                    p->show_tooltip ? 1 : 0,
                     p->notify_msg,
                     p->style.font_family,
                     p->style.font_size,

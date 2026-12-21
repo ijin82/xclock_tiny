@@ -29,7 +29,26 @@ typedef struct {
 } ActiveTimer;
 
 typedef struct {
+    Window win;
+    Display *d;
+    Visual *visual;
+    Colormap cmap;
+    int depth;
+    int screen;
+    XftDraw *draw;
+    XftFont *font;
+    XftColor fg;
+    XftColor bg;
+    int colors_allocated;
+    int width;
+    int height;
+    int tip_timer;
+    char text[128];
+} TimerTooltip;
+
+typedef struct {
     ActiveTimer items[MAX_ACTIVE_TIMERS];
+    TimerTooltip tooltip;
 } TimerManager;
 
 // Parses human durations like "10s", "5m", "1h30m", "05:00", "01:00:00", or "90".
@@ -70,6 +89,9 @@ int timer_manager_next_timeout_ms(const TimerManager *tm);
 
 // Finds which active timer owns window `w`, or -1 if none.
 int timer_manager_find_window(const TimerManager *tm, Window w);
+
+// Consumes events sent to the timer tooltip window, if any.
+int timer_manager_handle_tooltip_event(TimerManager *tm, const XEvent *e);
 
 // Handles MapNotify, ConfigureNotify, Expose, LMB move, and RMB trigger for timer `idx`.
 // Sets *out_open_menu = 1 when the user right-clicks the timer pill.

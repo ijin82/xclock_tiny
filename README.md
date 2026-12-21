@@ -1,6 +1,6 @@
 # XClock Tiny
 
-Ultra-lightweight (~3–4 MB RAM, 0% idle CPU) always-on-top clock, keyboard layout indicator, and multi-timer overlay for **GNOME Wayland** (tested on GNOME 48, running via XWayland).
+Ultra-lightweight (~3–4 MB private memory, 0% idle CPU) always-on-top clock, keyboard layout indicator, and multi-timer overlay for **GNOME Wayland** (tested on GNOME 48, running via XWayland).
 
 Designed to keep the current time, active keyboard layout, and countdown timers visible when the top panel is hidden or covered — especially handy on multi-monitor setups, during focus sessions, or on top of games.
 
@@ -9,7 +9,7 @@ Designed to keep the current time, active keyboard layout, and countdown timers 
 
 ## Features
 
-- **Minimal footprint:** ~3–4 MB private memory usage (+ ~0.5 MB for `gsettings monitor` while the keyboard layout indicator is enabled), pure C + X11/Xft/XRender/Fontconfig (no GTK/Qt toolkits).
+- **Minimal footprint:** ~3–4 MB private memory usage (+ ~0.5 MB for `gsettings monitor` while the keyboard layout indicator is enabled), pure C + X11/Xft/XRender/Fontconfig (no GTK/Qt toolkits). See [Memory usage](#memory-usage) for the difference between private memory and RSS.
 - **Zero-overhead event loop:** sleeps via `poll()` between minute ticks when idle and listens to a single persistent `gsettings monitor` stream for instant (<1 ms) keyboard layout updates.
 - **Seamless GNOME Wayland integration:**
   - Automatically stays **Always on Top** and **Visible on All Workspaces** (no manual `Alt+Space` setup).
@@ -21,8 +21,15 @@ Designed to keep the current time, active keyboard layout, and countdown timers 
 - **Multi-timer countdown overlays & preset manager:**
   - Run up to **10 simultaneous** floating countdown timer pills inside the same single process (`CLOCK_MONOTONIC`).
   - Quick arbitrary `HH:MM:SS` launcher + curated default presets (`5m`, `15m`, `25m`, `40m Focus` in `#4cc9f0` blue, `1h`), with `+ New Preset`, `Edit`, `Copy` (duplicate), and `Delete`.
-  - Individual per-preset visual & notification settings: custom UTF-8/Cyrillic name, duration, `Show Name` on pill, `Show Seconds` (`MM:SS` / `HH:MM:SS` vs distraction-free `HH:MM`), font/size/colors/opacity, and GNOME desktop notifications with custom message.
+  - Individual per-preset visual & notification settings: custom UTF-8/Cyrillic name, duration, `Show Name` on pill, `Show Seconds` (`MM:SS` / `HH:MM:SS` vs distraction-free `HH:MM`), optional `Show Tooltip` (timer name on hover, off by default), font/size/colors/opacity, and GNOME desktop notifications with custom message.
+  - Timer name and message fields support cursor navigation, selection, double-click select-all, `Ctrl+C` / `Ctrl+X` / `Ctrl+V` clipboard operations, and `Ctrl+Z` undo.
   - Calm electronic-alarm expiration at `00:00`: switches to `#000000` black background with `#ff4d4d` red digits pulsing every 1.5 seconds while counting overtime upward (`+00:01`, `+00:02`, ...).
+
+## Memory usage
+
+The footprint figures above refer to **private memory**, not total RSS. Tools such as `ps`, `top`, GNOME System Monitor, and similar process viewers usually display RSS, which also includes shared, file-backed pages from `libc`, X11/Xft, FreeType, Fontconfig, HarfBuzz, and the loaded font files. Total RSS is therefore typically higher than private memory and can vary with the distribution, installed fonts, and whether dialogs have been opened.
+
+The dialogs allocate their visual buffers only while they are open and release those resources on close. Fontconfig and glibc may retain caches or allocator arenas after their first use; that memory is reused rather than leaked.
 
 ## Install or Update from Release Archive
 

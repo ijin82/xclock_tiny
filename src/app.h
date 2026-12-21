@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 #ifndef XCLOCK_TINY_VERSION
-#define XCLOCK_TINY_VERSION "v0.7.0"
+#define XCLOCK_TINY_VERSION "v0.8.0"
 #endif
 
 #define DEFAULT_FONT_FAMILY "Cascadia Code"
@@ -47,6 +47,7 @@ typedef struct {
     int show_name;
     int show_seconds;
     int notify;
+    int show_tooltip;
     char notify_msg[128];
     VisualStyle style;
     int has_saved_pos;

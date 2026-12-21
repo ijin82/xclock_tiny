@@ -1,6 +1,7 @@
 #define _DEFAULT_SOURCE
 
 #include "app.h"
+#include "clipboard.h"
 #include "config.h"
 #include "ewmh.h"
 #include "i18n.h"
@@ -277,6 +278,11 @@ int main(int argc, char **argv) {
     cs.click_through = click_through;
     Window root = RootWindow(d, cs.screen);
 
+    Clipboard clipboard;
+    if (!clipboard_init(&clipboard, d, root)) {
+        fprintf(stderr, "xclock_tiny: clipboard unavailable\n");
+    }
+
     cs.font = load_clock_font(d, cs.screen,
                               cfg.style.font_family, cfg.style.font_size);
     if (!cs.font) {
@@ -539,6 +545,11 @@ int main(int argc, char **argv) {
                 }
             }
 
+            // 2b. Timer tooltip window events
+            if (timer_manager_handle_tooltip_event(&timers, &e)) {
+                continue;
+            }
+
             // 3. Settings dialog events
             if (settings.win != None && e.xany.window == settings.win) {
                 int chg = settings_dialog_handle_event(d, &atoms, &settings,
@@ -610,9 +621,20 @@ int main(int argc, char **argv) {
 
             // 5. Per-preset / per-timer settings dialog events
             if (timer_settings.win != None &&
-                e.xany.window == timer_settings.win) {
-                int tchg = timer_settings_dialog_handle_event(
-                    d, &timer_settings, &cfg, &e);
+                (e.xany.window == timer_settings.win ||
+                 (clipboard.win != None && e.xany.window == clipboard.win))) {
+                int tchg = TSET_CHG_NONE;
+                if (e.xany.window == clipboard.win) {
+                    int cres = clipboard_handle_event(&clipboard, &e);
+                    if (cres == CLIPBOARD_EVENT_PASTED) {
+                        tchg = TSET_CHG_META;
+                        render_timer_settings_dialog(d, &timer_settings,
+                                                     cfg.lang);
+                    }
+                } else {
+                    tchg = timer_settings_dialog_handle_event(
+                        d, &timer_settings, &cfg, &e, &clipboard);
+                }
                 if (tchg != TSET_CHG_NONE) {
                     int rfont = (tchg & TSET_CHG_FONT) != 0;
                     int rcol = (tchg & TSET_CHG_COLOR) != 0;
@@ -642,6 +664,11 @@ int main(int argc, char **argv) {
                             &timer_settings.working, rfont, rcol);
                     }
                 }
+                continue;
+            }
+
+            if (clipboard.win != None && e.xany.window == clipboard.win) {
+                clipboard_handle_event(&clipboard, &e);
                 continue;
             }
 
@@ -834,6 +861,7 @@ int main(int argc, char **argv) {
     if (own_cmap) {
         XFreeColormap(d, cs.cmap);
     }
+    clipboard_destroy(&clipboard);
     XCloseDisplay(d);
     release_instance_lock(&lock_fd, pid_path);
     return 0;

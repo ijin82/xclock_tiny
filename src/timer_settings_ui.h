@@ -3,9 +3,10 @@
 
 #include "app.h"
 #include "ewmh.h"
+#include "text_edit.h"
 
 #define TSET_W 468
-#define TSET_H 568
+#define TSET_H 608
 
 #define TSET_CHG_NONE  0
 #define TSET_CHG_META  (1 << 0)
@@ -50,6 +51,7 @@ typedef struct {
     int dur_mm;
     int dur_ss;
     int typed_digits;
+    TextEdit edit;
 
     char **fonts;
     int font_count;
@@ -85,6 +87,6 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
 
 int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
                                        const AppConfig *clock_cfg,
-                                       const XEvent *e);
+                                       const XEvent *e, Clipboard *clipboard);
 
 #endif

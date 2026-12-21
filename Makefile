@@ -1,6 +1,6 @@
 # XClock Tiny — build, install, uninstall, and release packaging.
 APP        := xclock_tiny
-VERSION    := $(shell xargs < VERSION 2>/dev/null || echo v0.7.0)
+VERSION    := $(shell xargs < VERSION 2>/dev/null || echo v0.8.0)
 CC         ?= gcc
 PKG_CONFIG ?= pkg-config
 PKGS       := x11 xft xext xrender fontconfig

@@ -12,6 +12,7 @@
 #define TIMERS_ACT_START_TIMER    (1 << 1)
 #define TIMERS_ACT_EDIT_PRESET    (1 << 2)
 #define TIMERS_ACT_DELETED_PRESET (1 << 3)
+#define TIMERS_ACT_RESET_PRESETS  (1 << 4)
 
 typedef enum {
     TFOCUS_NONE = 0,
@@ -45,6 +46,7 @@ typedef struct {
 
     int scroll;
     int hover_id;
+    int drag_idx;
 } TimersDialog;
 
 void timers_dialog_init(TimersDialog *td);

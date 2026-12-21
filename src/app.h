@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 #ifndef XCLOCK_TINY_VERSION
-#define XCLOCK_TINY_VERSION "v0.8.0"
+#define XCLOCK_TINY_VERSION "v0.9.0"
 #endif
 
 #define DEFAULT_FONT_FAMILY "Cascadia Code"
@@ -38,6 +38,10 @@ typedef struct {
     VisualStyle style;
     int show_layout;
     UiLang lang;
+    int quick_hh;
+    int quick_mm;
+    int quick_ss;
+    int quick_show_sec;
 } AppConfig;
 
 typedef struct {

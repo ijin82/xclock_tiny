@@ -322,6 +322,10 @@ void set_default_config(AppConfig *cfg) {
     cfg->style.opacity_pct = DEFAULT_BG_OPACITY_PCT;
     cfg->show_layout = DEFAULT_SHOW_LAYOUT;
     cfg->lang = LANG_EN;
+    cfg->quick_hh = 0;
+    cfg->quick_mm = 5;
+    cfg->quick_ss = 0;
+    cfg->quick_show_sec = 1;
 }
 
 static void trim_whitespace(char *s) {
@@ -395,6 +399,23 @@ void load_config(AppConfig *cfg) {
             }
         } else if (strcmp(key, "language") == 0) {
             cfg->lang = parse_ui_lang(val);
+        } else if (strcmp(key, "quick_hh") == 0) {
+            int v = atoi(val);
+            if (v >= 0 && v <= 99) {
+                cfg->quick_hh = v;
+            }
+        } else if (strcmp(key, "quick_mm") == 0) {
+            int v = atoi(val);
+            if (v >= 0 && v <= 59) {
+                cfg->quick_mm = v;
+            }
+        } else if (strcmp(key, "quick_ss") == 0) {
+            int v = atoi(val);
+            if (v >= 0 && v <= 59) {
+                cfg->quick_ss = v;
+            }
+        } else if (strcmp(key, "quick_show_sec") == 0) {
+            cfg->quick_show_sec = (atoi(val) != 0);
         }
     }
     fclose(fp);
@@ -430,14 +451,22 @@ void save_config(const AppConfig *cfg) {
                      "show_layout=%d\n"
                      "text_color=%s\n"
                      "bg_color=%s\n"
-                     "opacity=%d\n",
+                     "opacity=%d\n"
+                     "quick_hh=%d\n"
+                     "quick_mm=%d\n"
+                     "quick_ss=%d\n"
+                     "quick_show_sec=%d\n",
                      ui_lang_code(cfg->lang),
                      cfg->style.font_family,
                      cfg->style.font_size,
                      cfg->show_layout ? 1 : 0,
                      cfg->style.text_color,
                      cfg->style.bg_color,
-                     cfg->style.opacity_pct) > 0;
+                     cfg->style.opacity_pct,
+                     cfg->quick_hh,
+                     cfg->quick_mm,
+                     cfg->quick_ss,
+                     cfg->quick_show_sec ? 1 : 0) > 0;
     if (ok && fclose(fp) == 0) {
         rename(tmp_path, path);
     } else {

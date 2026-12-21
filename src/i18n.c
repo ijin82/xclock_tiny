@@ -42,6 +42,7 @@ static const char *const k_strings_en[STR_COUNT] = {
     [STR_COPY]                       = "Copy",
     [STR_DUPLICATE]                  = "Duplicate",
     [STR_DELETE]                     = "Delete",
+    [STR_RESET_PRESETS]              = "Reset Presets",
     [STR_TIMERS_HINT]                = "Right-click a timer pill to pause or stop",
     [STR_PRESET_NAME]                = "Name",
     [STR_DURATION]                   = "Duration",
@@ -52,7 +53,8 @@ static const char *const k_strings_en[STR_COUNT] = {
     [STR_MESSAGE]                    = "Message",
     [STR_AUTO_MSG]                   = "Auto",
     [STR_COPY_CLOCK_STYLE]           = "Copy Clock Style",
-    [STR_TIMER_FINISHED_FMT]         = "Timer '%s' finished!"
+    [STR_TIMER_FINISHED_FMT]         = "Timer '%s' finished!",
+    [STR_ADD_5_MINUTES]              = "+5 min"
 };
 
 static const char *const k_strings_ru[STR_COUNT] = {
@@ -94,6 +96,7 @@ static const char *const k_strings_ru[STR_COUNT] = {
     [STR_COPY]                       = "Копия",
     [STR_DUPLICATE]                  = "Дублировать",
     [STR_DELETE]                     = "Удалить",
+    [STR_RESET_PRESETS]              = "Сбросить пресеты",
     [STR_TIMERS_HINT]                = "ПКМ по таймеру — пауза или остановка",
     [STR_PRESET_NAME]                = "Название",
     [STR_DURATION]                   = "Длительность",
@@ -104,7 +107,8 @@ static const char *const k_strings_ru[STR_COUNT] = {
     [STR_MESSAGE]                    = "Сообщение",
     [STR_AUTO_MSG]                   = "Авто",
     [STR_COPY_CLOCK_STYLE]           = "Стиль часов",
-    [STR_TIMER_FINISHED_FMT]         = "Таймер «%s» завершён!"
+    [STR_TIMER_FINISHED_FMT]         = "Таймер «%s» завершён!",
+    [STR_ADD_5_MINUTES]              = "+5 мин"
 };
 
 const char *tr(UiLang lang, StrId id) {

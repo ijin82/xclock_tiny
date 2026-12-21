@@ -22,12 +22,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
 #define MENU_TARGET_MAIN_CLOCK (-1)
 
 static volatile sig_atomic_t g_running = 1;
+
+typedef struct {
+    int preset_id;
+    int duration_sec;
+} CliTimerSpec;
 
 static void handle_signal(int sig) {
     (void)sig;
@@ -39,6 +45,7 @@ static void print_usage(const char *prog) {
            "Options:\n"
            "  -M, --timers            Open the timers launcher dialog on startup\n"
            "  -d, --timer <DURATION>  Start a countdown timer (e.g. 10s, 5m, 1h, 05:00)\n"
+           "  -P, --preset <NAME>     Start a saved timer preset by name\n"
            "  -N, --no-seconds        Hide seconds on CLI-started timers (HH:MM mode)\n"
            "  -S, --settings          Open the settings dialog on startup\n"
            "  -c, --click-through     Pass all mouse clicks through the clock window\n"
@@ -67,6 +74,19 @@ static int ms_until_next_minute(void) {
         ms = 1L;
     }
     return (int)ms;
+}
+
+static int find_preset_id_by_name(const TimerPresetList *presets,
+                                  const char *name) {
+    if (!presets || !name) {
+        return 0;
+    }
+    for (int i = 0; i < presets->count; i++) {
+        if (strcasecmp(presets->items[i].name, name) == 0) {
+            return presets->items[i].id;
+        }
+    }
+    return 0;
 }
 
 static void detach_stdio(void) {
@@ -104,12 +124,13 @@ int main(int argc, char **argv) {
     int opt_quit = 0;
     int foreground = 0;
     int cli_timer_show_sec = 1;
-    int cli_timers_sec[MAX_ACTIVE_TIMERS];
+    CliTimerSpec cli_timers[MAX_ACTIVE_TIMERS];
     int cli_timer_count = 0;
 
     static const struct option long_opts[] = {
         {"timers", no_argument, NULL, 'M'},
         {"timer", required_argument, NULL, 'd'},
+        {"preset", required_argument, NULL, 'P'},
         {"no-seconds", no_argument, NULL, 'N'},
         {"settings", no_argument, NULL, 'S'},
         {"click-through", no_argument, NULL, 'c'},
@@ -128,7 +149,7 @@ int main(int argc, char **argv) {
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "Md:NSctqf:z:LT:B:o:Fvh",
+    while ((opt = getopt_long(argc, argv, "Md:P:NSctqf:z:LT:B:o:Fvh",
                               long_opts, NULL)) != -1) {
         switch (opt) {
             case 'M':
@@ -142,7 +163,23 @@ int main(int argc, char **argv) {
                     return 1;
                 }
                 if (cli_timer_count < MAX_ACTIVE_TIMERS) {
-                    cli_timers_sec[cli_timer_count++] = sec;
+                    cli_timers[cli_timer_count].preset_id = 0;
+                    cli_timers[cli_timer_count].duration_sec = sec;
+                    cli_timer_count++;
+                }
+                break;
+            }
+            case 'P': {
+                int id = find_preset_id_by_name(&presets, optarg);
+                if (id <= 0) {
+                    fprintf(stderr, "xclock_tiny: timer preset '%s' not found\n",
+                            optarg ? optarg : "");
+                    return 1;
+                }
+                if (cli_timer_count < MAX_ACTIVE_TIMERS) {
+                    cli_timers[cli_timer_count].preset_id = id;
+                    cli_timers[cli_timer_count].duration_sec = 0;
+                    cli_timer_count++;
                 }
                 break;
             }
@@ -409,8 +446,18 @@ int main(int argc, char **argv) {
 
     for (int i = 0; i < cli_timer_count; i++) {
         TimerPreset tp;
-        timer_preset_init_from_clock(&tp, &cfg, "", cli_timers_sec[i]);
-        tp.show_seconds = cli_timer_show_sec;
+        if (cli_timers[i].preset_id > 0) {
+            TimerPreset *sp = preset_list_find_by_id(
+                &presets, cli_timers[i].preset_id);
+            if (!sp) {
+                continue;
+            }
+            tp = *sp;
+        } else {
+            timer_preset_init_from_clock(&tp, &cfg, "",
+                                         cli_timers[i].duration_sec);
+            tp.show_seconds = cli_timer_show_sec;
+        }
         timer_manager_start(&timers, d, cs.screen, root, &atoms,
                             cs.visual, cs.cmap, cs.depth, cs.has_argb,
                             cs.pict_fmt, win_x, win_y, cs.metrics.height, &tp);
@@ -516,6 +563,8 @@ int main(int argc, char **argv) {
                         } else if (selected == 1) {
                             timer_manager_restart(&timers, target_id);
                         } else if (selected == 2) {
+                            timer_manager_add_time(&timers, target_id, 300);
+                        } else if (selected == 3) {
                             const ActiveTimer *at = &timers.items[target_id];
                             const TimerPreset *src = &at->cfg;
                             int pid = 0;
@@ -530,7 +579,7 @@ int main(int argc, char **argv) {
                             open_timer_settings_dialog(
                                 d, cs.screen, root, &atoms, &timer_settings,
                                 &cfg, src, pid, target_id);
-                        } else if (selected == 3) {
+                        } else if (selected == 4) {
                             if (timer_settings.win != None &&
                                 timer_settings.target_preset_id == 0 &&
                                 timer_settings.target_active_idx == target_id) {
@@ -592,6 +641,16 @@ int main(int argc, char **argv) {
                 int act_pid = 0;
                 int tact = timers_dialog_handle_event(
                     d, &timers_dlg, &cfg, &presets, &e, &launch_p, &act_pid);
+                if (cfg.quick_hh != timers_dlg.quick_hh ||
+                    cfg.quick_mm != timers_dlg.quick_mm ||
+                    cfg.quick_ss != timers_dlg.quick_ss ||
+                    cfg.quick_show_sec != timers_dlg.quick_show_sec) {
+                    cfg.quick_hh = timers_dlg.quick_hh;
+                    cfg.quick_mm = timers_dlg.quick_mm;
+                    cfg.quick_ss = timers_dlg.quick_ss;
+                    cfg.quick_show_sec = timers_dlg.quick_show_sec;
+                    cfg_dirty = 1;
+                }
                 if (tact & TIMERS_ACT_PRESETS_DIRTY) {
                     presets_dirty = 1;
                 }
@@ -600,6 +659,11 @@ int main(int argc, char **argv) {
                         timer_settings.target_preset_id == act_pid) {
                         close_timer_settings_dialog(d, &timer_settings);
                     }
+                }
+                if ((tact & TIMERS_ACT_RESET_PRESETS) &&
+                    timer_settings.win != None &&
+                    timer_settings.target_preset_id > 0) {
+                    close_timer_settings_dialog(d, &timer_settings);
                 }
                 if ((tact & TIMERS_ACT_EDIT_PRESET) && act_pid > 0) {
                     TimerPreset *sp = preset_list_find_by_id(&presets, act_pid);
@@ -693,9 +757,10 @@ int main(int argc, char **argv) {
                 }
                 if (open_tmenu && timers.items[tidx].active) {
                     const ActiveTimer *at = &timers.items[tidx];
-                    const char *tmenu_items[4] = {
+                    const char *tmenu_items[5] = {
                         tr(cfg.lang, at->paused ? STR_RESUME : STR_PAUSE),
                         tr(cfg.lang, STR_RESTART),
+                        tr(cfg.lang, STR_ADD_5_MINUTES),
                         tr(cfg.lang, STR_TIMER_SETTINGS_MENU),
                         tr(cfg.lang, STR_STOP_TIMER)
                     };
@@ -703,7 +768,7 @@ int main(int argc, char **argv) {
                                       cs.visual, cs.cmap, cs.depth, cs.pict_fmt,
                                       at->win_x, at->win_y,
                                       at->surface.metrics.height,
-                                      tmenu_items, 4, tidx);
+                                      tmenu_items, 5, tidx);
                 }
                 continue;
             }

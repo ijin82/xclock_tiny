@@ -46,6 +46,7 @@ typedef enum {
     STR_COPY,
     STR_DUPLICATE,
     STR_DELETE,
+    STR_RESET_PRESETS,
     STR_TIMERS_HINT,
     STR_PRESET_NAME,
     STR_DURATION,
@@ -57,6 +58,7 @@ typedef enum {
     STR_AUTO_MSG,
     STR_COPY_CLOCK_STYLE,
     STR_TIMER_FINISHED_FMT,
+    STR_ADD_5_MINUTES,
 
     STR_COUNT
 } StrId;

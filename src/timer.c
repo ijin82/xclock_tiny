@@ -726,6 +726,36 @@ void timer_manager_restart(TimerManager *tm, int idx) {
     t->last_time_str[0] = '\0';
 }
 
+void timer_manager_add_time(TimerManager *tm, int idx, int seconds) {
+    if (idx < 0 || idx >= MAX_ACTIVE_TIMERS || !tm->items[idx].active ||
+        seconds <= 0) {
+        return;
+    }
+    ActiveTimer *t = &tm->items[idx];
+    int64_t now = monotonic_ms();
+    int64_t add_ms = (int64_t)seconds * 1000LL;
+
+    if (t->expired) {
+        t->end_ms = now + add_ms;
+        t->paused_rem_ms = add_ms;
+        t->paused = 0;
+        t->expired = 0;
+        t->expire_start_ms = 0;
+        if (t->last_alarm_phase != -1) {
+            t->last_alarm_phase = -1;
+            int show_lbl = (t->cfg.show_name && t->cfg.name[0] != '\0');
+            refresh_pill_appearance(&t->surface, &t->cfg.style, show_lbl,
+                                    t->win_x, t->win_y, "00:00",
+                                    show_lbl ? t->cfg.name : "", 0, 1);
+        }
+    } else if (t->paused) {
+        t->paused_rem_ms += add_ms;
+    } else {
+        t->end_ms += add_ms;
+    }
+    t->last_time_str[0] = '\0';
+}
+
 void timer_manager_apply_slot_update(TimerManager *tm, int idx,
                                      const TimerPreset *updated,
                                      int reload_font, int reload_colors) {

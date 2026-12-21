@@ -72,6 +72,7 @@ int timer_manager_start(TimerManager *tm, Display *d, int screen, Window root,
 void timer_manager_stop(TimerManager *tm, int idx);
 void timer_manager_toggle_pause(TimerManager *tm, int idx);
 void timer_manager_restart(TimerManager *tm, int idx);
+void timer_manager_add_time(TimerManager *tm, int idx, int seconds);
 
 void timer_manager_apply_slot_update(TimerManager *tm, int idx,
                                      const TimerPreset *updated,

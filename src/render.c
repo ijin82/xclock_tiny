@@ -286,9 +286,7 @@ void compute_pill_metrics(Display *d, XftFont *font,
         XGlyphInfo cur_t;
         XftTextExtentsUtf8(d, font, (const FcChar8 *)primary_str,
                            (int)strlen(primary_str), &cur_t);
-        if (cur_t.xOff > time_w) {
-            time_w = cur_t.xOff;
-        }
+        time_w = cur_t.xOff;
     }
 
     int gap_w = 0;

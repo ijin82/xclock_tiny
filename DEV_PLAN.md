@@ -118,13 +118,14 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
 - [x] **Timer pill display formatting (`Show Seconds` & `Show Name`)**
   - Hide the preset name on the timer pill by default; display it only if `show_name` is explicitly enabled for that preset.
   - When **`Show Seconds` is On**: format `< 1 hour` as `MM:SS` (`05:00`) and `>= 1 hour` as `HH:MM:SS` (`01:00:00`), waking `poll()` once per second.
-  - When **`Show Seconds` is Off**: format as minute-granularity `HH:MM` (`00:40` → `00:39` → ... → `00:01` → `00:00`, ceil-rounded to whole minutes) so digits do not tick every second during deep focus work.
+  - When **`Show Seconds` is Off**: format at minute granularity — `< 1 hour` as minutes only (`10`), `>= 1 hour` as `H:MM` (`1:05`), ceil-rounded to whole minutes — so digits do not tick every second during deep focus work.
 - [x] **Calm electronic-alarm expiration (`00:00`) + overtime counter & notifications**
   - On reaching `00:00`, switch the pill to a calm alarm state: `#000000` black background with `#ff4d4d` red digits pulsing every **1.5 seconds** while counting **overtime upward** (`+00:01`, `+00:02`, ...).
   - Optionally send a localized GNOME desktop notification (preset name or custom message) via non-blocking `gdbus` / `notify-send` with zero extra library dependencies.
 - [x] **Right-click context menu on active timer pills**
   - `Pause` / `Resume`
   - `Restart`
+  - `+5 min` (snooze expired timers / extend active timers)
   - `Timer Settings...`
   - `Stop Timer`
 
@@ -138,10 +139,11 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
   - Minimalist preset list below (no cluttered running-status table; active timers are stopped via right-click `Stop Timer` on their pills).
 - [x] **Curated default presets & preset lifecycle (`~/.config/xclock-tiny/timers.conf`)**
   - Ship out-of-the-box presets on first run:
-    - `5m` (`00:05:00`)
+    - `Break` (`00:05:00`)
     - `15m` (`00:15:00`)
     - `25m` (`00:25:00`)
     - `40m` — `Focus` (`00:40:00`, cyan/blue text `#4cc9f0` on dark background)
+    - `Water` (`00:45:00`)
     - `1h` (`01:00:00`)
   - **`+ New Preset`**: creates a new preset copying the main clock's current visual style.
   - **`Duplicate`**: clones an existing preset along with all of its visual, display, and notification settings.

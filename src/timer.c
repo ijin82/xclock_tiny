@@ -211,7 +211,12 @@ static void format_timer_countdown(int64_t rem_ms, int show_seconds,
             }
         } else {
             int rem_min = (rem_sec + 59) / 60;
-            snprintf(buf, len, "%02d:%02d", rem_min / 60, rem_min % 60);
+            if (rem_min >= 60) {
+                snprintf(buf, len, "%d:%02d",
+                         rem_min / 60, rem_min % 60);
+            } else {
+                snprintf(buf, len, "%d", rem_min);
+            }
         }
         return;
     }
@@ -230,9 +235,12 @@ static void format_timer_countdown(int64_t rem_ms, int show_seconds,
     } else {
         int over_min = over_sec / 60;
         if (over_min == 0) {
-            snprintf(buf, len, "00:00");
+            snprintf(buf, len, "0");
+        } else if (over_min < 60) {
+            snprintf(buf, len, "+%d", over_min);
         } else {
-            snprintf(buf, len, "+%02d:%02d", over_min / 60, over_min % 60);
+            snprintf(buf, len, "+%d:%02d",
+                     over_min / 60, over_min % 60);
         }
     }
 }

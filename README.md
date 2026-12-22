@@ -20,9 +20,9 @@ Designed to keep the current time, active keyboard layout, and countdown timers 
 - **Built-in live Settings dialog & EN/RU UI switcher:** right-click the clock to switch interface language (`English` / `Russian`) on the fly, toggle layout visibility, and customize font family, font size, text/background colors, and opacity in real time.
 - **Multi-timer countdown overlays & preset manager:**
   - Run up to **10 simultaneous** floating countdown timer pills inside the same single process (`CLOCK_MONOTONIC`).
-  - Quick arbitrary `HH:MM:SS` launcher + curated default presets (`5m`, `15m`, `25m`, `40m Focus` in `#4cc9f0` blue, `1h`), with `+ New Preset`, `Edit`, `Copy` (duplicate), and `Delete`. The quick timer remembers its last duration and `Show Seconds` state.
+  - Quick arbitrary `HH:MM:SS` launcher + curated default presets (`Break` 5m, `15m`, `25m`, `Focus` 40m in `#4cc9f0` blue, `Water` 45m, `1h`), with `+ New Preset`, `Edit`, `Copy` (duplicate), and `Delete`. The quick timer remembers its last duration and `Show Seconds` state.
   - Presets can be reordered by dragging their rows; `Reset Presets` restores the default preset set.
-  - Individual per-preset visual & notification settings: custom UTF-8/Cyrillic name, duration, `Show Name` on pill, `Show Seconds` (`MM:SS` / `HH:MM:SS` vs distraction-free `HH:MM`), optional `Show Tooltip` (timer name on hover, off by default), font/size/colors/opacity, and GNOME desktop notifications with custom message.
+  - Individual per-preset visual & notification settings: custom UTF-8/Cyrillic name, duration, `Show Name` on pill, `Show Seconds` (`MM:SS` / `HH:MM:SS` vs distraction-free minute display such as `10` or `1:05`), optional `Show Tooltip` (timer name on hover, off by default), font/size/colors/opacity, and GNOME desktop notifications with custom message.
   - Timer name and message fields support cursor navigation, selection, double-click select-all, `Ctrl+C` / `Ctrl+X` / `Ctrl+V` clipboard operations, and `Ctrl+Z` undo.
   - Right-click an active timer pill for `Pause` / `Resume`, `Restart`, `+5 min`, `Timer Settings...`, and `Stop Timer`. `+5 min` snoozes an expired timer or extends a running one.
   - Calm electronic-alarm expiration at `00:00`: switches to `#000000` black background with `#ff4d4d` red digits pulsing every 1.5 seconds while counting overtime upward (`+00:01`, `+00:02`, ...).
@@ -102,7 +102,7 @@ xclock_tiny                  # start (or switch active instance) in normal dragg
 xclock_tiny -M               # start and open the Timers dialog immediately
 xclock_tiny -d 5m            # start with a 5-minute countdown timer (repeatable: -d 10s -d 40m)
 xclock_tiny -P Focus         # start a saved timer preset by name
-xclock_tiny -d 40m -N        # start a 40-minute timer without seconds (HH:MM mode)
+xclock_tiny -d 40m -N        # start a 40-minute timer without seconds (minute-level display)
 xclock_tiny -S               # start and open the Settings dialog immediately
 xclock_tiny -c               # start in click-through mode (mouse clicks pass through main clock)
 xclock_tiny -t               # toggle clock on/off (ideal for a custom GNOME keyboard shortcut)

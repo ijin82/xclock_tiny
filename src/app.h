@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 #ifndef XCLOCK_TINY_VERSION
-#define XCLOCK_TINY_VERSION "v0.9.0"
+#define XCLOCK_TINY_VERSION "v0.10.0"
 #endif
 
 #define DEFAULT_FONT_FAMILY "Cascadia Code"

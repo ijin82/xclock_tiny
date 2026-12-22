@@ -572,13 +572,14 @@ void init_default_timer_presets(TimerPresetList *list,
     strcpy(std_style.bg_color, DEFAULT_BG_COLOR);
     std_style.opacity_pct = DEFAULT_BG_OPACITY_PCT;
 
-    init_single_preset(&list->items[0], 1, "5m",    5 * 60,  &std_style, NULL);
+    init_single_preset(&list->items[0], 1, "Break", 5 * 60, &std_style, NULL);
     init_single_preset(&list->items[1], 2, "15m",   15 * 60, &std_style, NULL);
     init_single_preset(&list->items[2], 3, "25m",   25 * 60, &std_style, NULL);
     init_single_preset(&list->items[3], 4, "Focus", 40 * 60, &std_style, "#4cc9f0");
-    init_single_preset(&list->items[4], 5, "1h",    60 * 60, &std_style, NULL);
-    list->count = 5;
-    list->next_id = 6;
+    init_single_preset(&list->items[4], 5, "Water", 45 * 60, &std_style, NULL);
+    init_single_preset(&list->items[5], 6, "1h",    60 * 60, &std_style, NULL);
+    list->count = 6;
+    list->next_id = 7;
 }
 
 void load_timer_presets(TimerPresetList *list, const AppConfig *clock_cfg) {

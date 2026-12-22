@@ -4,7 +4,7 @@
 #include "app.h"
 #include "ewmh.h"
 
-#define SETTINGS_W 444
+#define SETTINGS_W 572
 #define SETTINGS_H 444
 
 #define SETTINGS_CHG_NONE   0

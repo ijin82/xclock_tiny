@@ -5,7 +5,7 @@
 #include "ewmh.h"
 #include "text_edit.h"
 
-#define TSET_W 468
+#define TSET_W 608
 #define TSET_H 608
 
 #define TSET_CHG_NONE  0

@@ -18,15 +18,22 @@
 
 #define DROPDOWN_VISIBLE_ROWS 6
 #define DROPDOWN_ROW_H 28
+#define SWATCH_COUNT 12
+#define SWATCH_X0 169
+#define SWATCH_STEP 32
+#define SWATCH_W 26
+#define SETTINGS_SHIFT (SETTINGS_W - 444)
 
-static const char *const k_text_swatches[8] = {
-    "#ffffff", "#d8dee9", "#ffd166", "#06d6a0",
-    "#4cc9f0", "#ff6b6b", "#c77dff", "#111111"
+static const char *const k_text_swatches[SWATCH_COUNT] = {
+    "#10b981", "#d8dee9", "#ffd166", "#06d6a0",
+    "#4cc9f0", "#ff6b6b", "#c77dff", "#111111",
+    "#f4a261", "#90be6d", "#8ecae6", "#b8a1e3"
 };
 
-static const char *const k_bg_swatches[8] = {
+static const char *const k_bg_swatches[SWATCH_COUNT] = {
     "#000000", "#1e1e2e", "#242933", "#0f2942",
-    "#1b3329", "#3b1c32", "#3d2b1f", "#f2f2f5"
+    "#1b3329", "#3b1c32", "#3d2b1f", "#f2f2f5",
+    "#2a2233", "#1f3330", "#34331f", "#3a2a2a"
 };
 
 enum {
@@ -64,37 +71,39 @@ static int settings_hit_test(const SettingsDialog *sd, int x, int y) {
     if (sd->dropdown_open) {
         return HIT_NONE;
     }
-    if (point_in_rect(x, y, 278, 18, 71, 30)) return HIT_LANG_EN;
-    if (point_in_rect(x, y, 353, 18, 71, 30)) return HIT_LANG_RU;
+    if (point_in_rect(x, y, (278 + SETTINGS_SHIFT), 18, 71, 30)) return HIT_LANG_EN;
+    if (point_in_rect(x, y, (353 + SETTINGS_SHIFT), 18, 71, 30)) return HIT_LANG_RU;
 
-    if (point_in_rect(x, y, 169, 62, 32, 32)) return HIT_FONT_PREV;
-    if (point_in_rect(x, y, 205, 62, 183, 32)) return HIT_FONT_BOX;
-    if (point_in_rect(x, y, 392, 62, 32, 32)) return HIT_FONT_NEXT;
+    if (point_in_rect(x, y, (169 + SETTINGS_SHIFT), 62, 32, 32)) return HIT_FONT_PREV;
+    if (point_in_rect(x, y, (205 + SETTINGS_SHIFT), 62, 183, 32)) return HIT_FONT_BOX;
+    if (point_in_rect(x, y, (392 + SETTINGS_SHIFT), 62, 32, 32)) return HIT_FONT_NEXT;
 
-    if (point_in_rect(x, y, 290, 108, 34, 32)) return HIT_SIZE_DEC;
-    if (point_in_rect(x, y, 390, 108, 34, 32)) return HIT_SIZE_INC;
+    if (point_in_rect(x, y, (290 + SETTINGS_SHIFT), 108, 34, 32)) return HIT_SIZE_DEC;
+    if (point_in_rect(x, y, (390 + SETTINGS_SHIFT), 108, 34, 32)) return HIT_SIZE_INC;
 
-    if (point_in_rect(x, y, 366, 154, 58, 30)) return HIT_LAYOUT_TOGGLE;
+    if (point_in_rect(x, y, (366 + SETTINGS_SHIFT), 154, 58, 30)) return HIT_LAYOUT_TOGGLE;
 
-    if (point_in_rect(x, y, 322, 200, 102, 30)) return HIT_TEXT_HEX;
-    for (int i = 0; i < 8; i++) {
-        if (point_in_rect(x, y, 169 + i * 32, 236, 26, 22)) {
+    if (point_in_rect(x, y, (322 + SETTINGS_SHIFT), 200, 102, 30)) return HIT_TEXT_HEX;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 236,
+                          SWATCH_W, 22)) {
             return HIT_TEXT_SWATCH_BASE + i;
         }
     }
 
-    if (point_in_rect(x, y, 322, 274, 102, 30)) return HIT_BG_HEX;
-    for (int i = 0; i < 8; i++) {
-        if (point_in_rect(x, y, 169 + i * 32, 310, 26, 22)) {
+    if (point_in_rect(x, y, (322 + SETTINGS_SHIFT), 274, 102, 30)) return HIT_BG_HEX;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 310,
+                          SWATCH_W, 22)) {
             return HIT_BG_SWATCH_BASE + i;
         }
     }
 
-    if (point_in_rect(x, y, 290, 348, 34, 30)) return HIT_OPACITY_DEC;
-    if (point_in_rect(x, y, 390, 348, 34, 30)) return HIT_OPACITY_INC;
+    if (point_in_rect(x, y, (290 + SETTINGS_SHIFT), 348, 34, 30)) return HIT_OPACITY_DEC;
+    if (point_in_rect(x, y, (390 + SETTINGS_SHIFT), 348, 34, 30)) return HIT_OPACITY_INC;
 
     if (point_in_rect(x, y, 20, 396, 156, 32)) return HIT_RESET_BTN;
-    if (point_in_rect(x, y, 326, 396, 98, 32)) return HIT_CLOSE_BTN;
+    if (point_in_rect(x, y, (326 + SETTINGS_SHIFT), 396, 98, 32)) return HIT_CLOSE_BTN;
 
     return HIT_NONE;
 }
@@ -135,35 +144,35 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                          ? accent
                          : (sd->hover_id == HIT_LANG_RU ? btn_hover : btn_bg);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             278, 18, 71, 30, 7.0f, en_bg, 1.0f,
+                             (278 + SETTINGS_SHIFT), 18, 71, 30, 7.0f, en_bg, 1.0f,
                              lang == LANG_EN ? 0 : 1, btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             353, 18, 71, 30, 7.0f, ru_bg, 1.0f,
+                             (353 + SETTINGS_SHIFT), 18, 71, 30, 7.0f, ru_bg, 1.0f,
                              lang == LANG_RU ? 0 : 1, btn_border);
 
     // Row 2: Font Family
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             169, 62, 32, 32, 7.0f,
+                             (169 + SETTINGS_SHIFT), 62, 32, 32, 7.0f,
                              sd->hover_id == HIT_FONT_PREV ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             205, 62, 183, 32, 7.0f,
+                             (205 + SETTINGS_SHIFT), 62, 183, 32, 7.0f,
                              sd->hover_id == HIT_FONT_BOX ? btn_hover : btn_bg,
                              1.0f, 1, sd->dropdown_open ? accent : btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             392, 62, 32, 32, 7.0f,
+                             (392 + SETTINGS_SHIFT), 62, 32, 32, 7.0f,
                              sd->hover_id == HIT_FONT_NEXT ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
 
     // Row 3: Font Size
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             290, 108, 34, 32, 7.0f,
+                             (290 + SETTINGS_SHIFT), 108, 34, 32, 7.0f,
                              sd->hover_id == HIT_SIZE_DEC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             328, 108, 58, 32, 7.0f, 0x2a2a2fU, 1.0f, 1, 0x3b3b42U);
+                             (328 + SETTINGS_SHIFT), 108, 58, 32, 7.0f, 0x2a2a2fU, 1.0f, 1, 0x3b3b42U);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             390, 108, 34, 32, 7.0f,
+                             (390 + SETTINGS_SHIFT), 108, 34, 32, 7.0f,
                              sd->hover_id == HIT_SIZE_INC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
 
@@ -173,64 +182,64 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
         sw_col = 0x52525cU;
     }
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             366, 154, 58, 30, 15.0f, sw_col, 1.0f, 0, 0);
-    int knob_x = cfg->show_layout ? (366 + 58 - 24 - 3) : (366 + 3);
+                             (366 + SETTINGS_SHIFT), 154, 58, 30, 15.0f, sw_col, 1.0f, 0, 0);
+    int knob_x = cfg->show_layout ? ((366 + SETTINGS_SHIFT) + 58 - 24 - 3) : ((366 + SETTINGS_SHIFT) + 3);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
                              knob_x, 157, 24, 24, 12.0f, 0xffffffU, 1.0f, 0, 0);
 
     // Row 5: Text Color hex box & swatches
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             322, 200, 102, 30, 7.0f, 0x2a2a2fU, 1.0f, 1,
+                             (322 + SETTINGS_SHIFT), 200, 102, 30, 7.0f, 0x2a2a2fU, 1.0f, 1,
                              sd->focus == FOCUS_TEXT_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             329, 207, 16, 16, 5.0f,
+                             (329 + SETTINGS_SHIFT), 207, 16, 16, 5.0f,
                              hex_to_rgb_u32(st->text_color), 1.0f, 1, 0x606068U);
-    for (int i = 0; i < 8; i++) {
-        int sx = 169 + i * 32;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        int sx = SWATCH_X0 + i * SWATCH_STEP;
         int selected = (strcasecmp(st->text_color, k_text_swatches[i]) == 0);
         int hovered = (sd->hover_id == HIT_TEXT_SWATCH_BASE + i);
         if (selected || hovered) {
             canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                     sx - 2, 234, 30, 26, 7.0f,
+                                     sx - 2, 234, SWATCH_W + 4, 26, 7.0f,
                                      selected ? accent : 0x686872U, 1.0f, 0, 0);
         }
         canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                 sx, 236, 26, 22, 5.0f,
+                                 sx, 236, SWATCH_W, 22, 5.0f,
                                  hex_to_rgb_u32(k_text_swatches[i]),
                                  1.0f, 1, 0x484850U);
     }
 
     // Row 6: Background Color hex box & swatches
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             322, 274, 102, 30, 7.0f, 0x2a2a2fU, 1.0f, 1,
+                             (322 + SETTINGS_SHIFT), 274, 102, 30, 7.0f, 0x2a2a2fU, 1.0f, 1,
                              sd->focus == FOCUS_BG_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             329, 281, 16, 16, 5.0f,
+                             (329 + SETTINGS_SHIFT), 281, 16, 16, 5.0f,
                              hex_to_rgb_u32(st->bg_color), 1.0f, 1, 0x606068U);
-    for (int i = 0; i < 8; i++) {
-        int sx = 169 + i * 32;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        int sx = SWATCH_X0 + i * SWATCH_STEP;
         int selected = (strcasecmp(st->bg_color, k_bg_swatches[i]) == 0);
         int hovered = (sd->hover_id == HIT_BG_SWATCH_BASE + i);
         if (selected || hovered) {
             canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                     sx - 2, 308, 30, 26, 7.0f,
+                                     sx - 2, 308, SWATCH_W + 4, 26, 7.0f,
                                      selected ? accent : 0x686872U, 1.0f, 0, 0);
         }
         canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                 sx, 310, 26, 22, 5.0f,
+                                 sx, 310, SWATCH_W, 22, 5.0f,
                                  hex_to_rgb_u32(k_bg_swatches[i]),
                                  1.0f, 1, 0x484850U);
     }
 
     // Row 7: Background Opacity
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             290, 348, 34, 30, 7.0f,
+                             (290 + SETTINGS_SHIFT), 348, 34, 30, 7.0f,
                              sd->hover_id == HIT_OPACITY_DEC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             328, 348, 58, 30, 7.0f, 0x2a2a2fU, 1.0f, 1, 0x3b3b42U);
+                             (328 + SETTINGS_SHIFT), 348, 58, 30, 7.0f, 0x2a2a2fU, 1.0f, 1, 0x3b3b42U);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             390, 348, 34, 30, 7.0f,
+                             (390 + SETTINGS_SHIFT), 348, 34, 30, 7.0f,
                              sd->hover_id == HIT_OPACITY_INC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
 
@@ -240,7 +249,7 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                              sd->hover_id == HIT_RESET_BTN ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                             326, 396, 98, 32, 7.0f,
+                             (326 + SETTINGS_SHIFT), 396, 98, 32, 7.0f,
                              sd->hover_id == HIT_CLOSE_BTN ? 0x4892eeU : accent,
                              1.0f, 0, 0);
 
@@ -250,7 +259,7 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
     } else {
         int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
         canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                 169, 97, 255, dd_h, 9.0f,
+                                 (169 + SETTINGS_SHIFT), 97, 255, dd_h, 9.0f,
                                  0x2a2a30U, 0.98f, 1, accent);
         for (int r = 0; r < DROPDOWN_VISIBLE_ROWS; r++) {
             int idx = sd->dropdown_scroll + r;
@@ -261,7 +270,7 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
             if (idx == sd->font_idx || r == sd->dropdown_hover) {
                 uint32_t hl = (r == sd->dropdown_hover) ? accent : 0x3a3a44U;
                 canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                         173, ry, 238, DROPDOWN_ROW_H - 2,
+                                         (173 + SETTINGS_SHIFT), ry, 238, DROPDOWN_ROW_H - 2,
                                          6.0f, hl, 1.0f, 0, 0);
             }
         }
@@ -272,7 +281,7 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
             int max_scroll = sd->font_count - DROPDOWN_VISIBLE_ROWS;
             int thumb_y = 103 + ((track_h - thumb_h) * sd->dropdown_scroll) / max_scroll;
             canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
-                                     415, thumb_y, 5, thumb_h, 2.5f,
+                                     (415 + SETTINGS_SHIFT), thumb_y, 5, thumb_h, 2.5f,
                                      0x70707cU, 1.0f, 0, 0);
         }
         blit_rgb_canvas(d, sd->pix, sd->gc, sd->visual, sd->depth,
@@ -298,37 +307,37 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
     // Row 1 language button labels
     draw_centered_text(d, sd->draw, &sd->col_text,
                        lang == LANG_EN ? sd->font_bold : sd->font_ui,
-                       278, 18, 71, 30, tr(LANG_EN, STR_LANG_NAME));
+                       (278 + SETTINGS_SHIFT), 18, 71, 30, tr(LANG_EN, STR_LANG_NAME));
     draw_centered_text(d, sd->draw, &sd->col_text,
                        lang == LANG_RU ? sd->font_bold : sd->font_ui,
-                       353, 18, 71, 30, tr(LANG_RU, STR_LANG_NAME));
+                       (353 + SETTINGS_SHIFT), 18, 71, 30, tr(LANG_RU, STR_LANG_NAME));
 
     // Row 2 font controls
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                       169, 62, 32, 32, "<");
+                       (169 + SETTINGS_SHIFT), 62, 32, 32, "<");
     draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_ui,
-                        214, 62, 166, 32, st->font_family);
+                        (214 + SETTINGS_SHIFT), 62, 166, 32, st->font_family);
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                       392, 62, 32, 32, ">");
+                       (392 + SETTINGS_SHIFT), 62, 32, 32, ">");
 
     // Bottom buttons text
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_ui,
                        20, 396, 156, 32, tr(lang, STR_RESET_DEFAULTS));
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                       326, 396, 98, 32, tr(lang, STR_CLOSE));
+                       (326 + SETTINGS_SHIFT), 396, 98, 32, tr(lang, STR_CLOSE));
 
     if (!sd->dropdown_open) {
         char size_str[16];
         snprintf(size_str, sizeof(size_str), "%d", st->font_size);
         draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                           290, 108, 34, 32, "-");
+                           (290 + SETTINGS_SHIFT), 108, 34, 32, "-");
         draw_centered_text(d, sd->draw, &sd->col_text, sd->font_ui,
-                           328, 108, 58, 32, size_str);
+                           (328 + SETTINGS_SHIFT), 108, 58, 32, size_str);
         draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                           390, 108, 34, 32, "+");
+                           (390 + SETTINGS_SHIFT), 108, 34, 32, "+");
 
         draw_truncated_text(d, sd->draw, &sd->col_muted, sd->font_ui,
-                            320, 154, 42, 30,
+                            (320 + SETTINGS_SHIFT), 154, 42, 30,
                             tr(lang, cfg->show_layout ? STR_ON : STR_OFF));
 
         char th_disp[12], bh_disp[12];
@@ -337,9 +346,9 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
         snprintf(bh_disp, sizeof(bh_disp), "%s%s",
                  sd->bg_hex_buf, sd->focus == FOCUS_BG_HEX ? "|" : "");
         draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
-                            351, 200, 70, 30, th_disp);
+                            (351 + SETTINGS_SHIFT), 200, 70, 30, th_disp);
         draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
-                            351, 274, 70, 30, bh_disp);
+                            (351 + SETTINGS_SHIFT), 274, 70, 30, bh_disp);
     } else {
         for (int r = 0; r < DROPDOWN_VISIBLE_ROWS; r++) {
             int idx = sd->dropdown_scroll + r;
@@ -348,7 +357,7 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
             }
             int ry = 101 + r * DROPDOWN_ROW_H;
             draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_ui,
-                                182, ry, 224, DROPDOWN_ROW_H - 2,
+                                (182 + SETTINGS_SHIFT), ry, 224, DROPDOWN_ROW_H - 2,
                                 sd->fonts[idx]);
         }
 
@@ -357,17 +366,17 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
         snprintf(bh_disp, sizeof(bh_disp), "%s%s",
                  sd->bg_hex_buf, sd->focus == FOCUS_BG_HEX ? "|" : "");
         draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
-                            351, 274, 70, 30, bh_disp);
+                            (351 + SETTINGS_SHIFT), 274, 70, 30, bh_disp);
     }
 
     char op_str[16];
     snprintf(op_str, sizeof(op_str), "%d%%", st->opacity_pct);
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                       290, 348, 34, 30, "-");
+                       (290 + SETTINGS_SHIFT), 348, 34, 30, "-");
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_ui,
-                       328, 348, 58, 30, op_str);
+                       (328 + SETTINGS_SHIFT), 348, 58, 30, op_str);
     draw_centered_text(d, sd->draw, &sd->col_text, sd->font_bold,
-                       390, 348, 34, 30, "+");
+                       (390 + SETTINGS_SHIFT), 348, 34, 30, "+");
 
     XCopyArea(d, sd->pix, sd->win, sd->gc, 0, 0, SETTINGS_W, SETTINGS_H, 0, 0);
     XFlush(d);
@@ -553,7 +562,7 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
         if (sd->dropdown_open) {
             int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
             int nh = -1;
-            if (point_in_rect(e.xmotion.x, e.xmotion.y, 173, 101, 238, dd_h - 8)) {
+            if (point_in_rect(e.xmotion.x, e.xmotion.y, (173 + SETTINGS_SHIFT), 101, 238, dd_h - 8)) {
                 int r = (e.xmotion.y - 101) / DROPDOWN_ROW_H;
                 if (r >= 0 && r < DROPDOWN_VISIBLE_ROWS &&
                     sd->dropdown_scroll + r < sd->font_count) {
@@ -632,7 +641,7 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
 
         if (sd->dropdown_open) {
             int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
-            if (point_in_rect(bx, by, 173, 101, 238, dd_h - 8)) {
+            if (point_in_rect(bx, by, (173 + SETTINGS_SHIFT), 101, 238, dd_h - 8)) {
                 int r = (by - 101) / DROPDOWN_ROW_H;
                 int idx = sd->dropdown_scroll + r;
                 if (r >= 0 && r < DROPDOWN_VISIBLE_ROWS && idx < sd->font_count) {
@@ -643,7 +652,7 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
                 }
                 sd->dropdown_open = 0;
                 sd->dropdown_hover = -1;
-            } else if (point_in_rect(bx, by, 411, 101, 13, dd_h - 8) &&
+            } else if (point_in_rect(bx, by, (411 + SETTINGS_SHIFT), 101, 13, dd_h - 8) &&
                        sd->font_count > DROPDOWN_VISIBLE_ROWS) {
                 int max_sc = sd->font_count - DROPDOWN_VISIBLE_ROWS;
                 int ns = ((by - 101) * max_sc) / (dd_h - 12);
@@ -710,12 +719,12 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
         } else if (hit == HIT_BG_HEX) {
             sd->focus = FOCUS_BG_HEX;
         } else if (hit >= HIT_TEXT_SWATCH_BASE &&
-                   hit < HIT_TEXT_SWATCH_BASE + 8) {
+                   hit < HIT_TEXT_SWATCH_BASE + SWATCH_COUNT) {
             strcpy(st->text_color, k_text_swatches[hit - HIT_TEXT_SWATCH_BASE]);
             strcpy(sd->text_hex_buf, st->text_color);
             chg |= SETTINGS_CHG_COLOR;
         } else if (hit >= HIT_BG_SWATCH_BASE &&
-                   hit < HIT_BG_SWATCH_BASE + 8) {
+                   hit < HIT_BG_SWATCH_BASE + SWATCH_COUNT) {
             strcpy(st->bg_color, k_bg_swatches[hit - HIT_BG_SWATCH_BASE]);
             strcpy(sd->bg_hex_buf, st->bg_color);
             chg |= SETTINGS_CHG_COLOR;

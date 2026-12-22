@@ -18,15 +18,22 @@
 
 #define TS_DROPDOWN_ROWS  6
 #define TS_DROPDOWN_ROW_H 28
+#define SWATCH_COUNT 12
+#define SWATCH_X0 172
+#define SWATCH_STEP 35
+#define SWATCH_W 28
+#define TSET_SHIFT (TSET_W - 468)
 
-static const char *const k_ts_text_swatches[8] = {
-    "#ffffff", "#d8dee9", "#ffd166", "#06d6a0",
-    "#4cc9f0", "#ff6b6b", "#c77dff", "#111111"
+static const char *const k_ts_text_swatches[SWATCH_COUNT] = {
+    "#10b981", "#d8dee9", "#ffd166", "#06d6a0",
+    "#4cc9f0", "#ff6b6b", "#c77dff", "#111111",
+    "#f4a261", "#90be6d", "#8ecae6", "#b8a1e3"
 };
 
-static const char *const k_ts_bg_swatches[8] = {
+static const char *const k_ts_bg_swatches[SWATCH_COUNT] = {
     "#000000", "#1e1e2e", "#242933", "#0f2942",
-    "#1b3329", "#3b1c32", "#3d2b1f", "#f2f2f5"
+    "#1b3329", "#3b1c32", "#3d2b1f", "#f2f2f5",
+    "#2a2233", "#1f3330", "#34331f", "#3a2a2a"
 };
 
 enum {
@@ -79,52 +86,54 @@ static int tset_hit_test(const TimerSettingsDialog *tsd, int x, int y) {
         return TSHIT_NONE;
     }
 
-    if (point_in_rect(x, y, 172, 18, 276, 30)) return TSHIT_NAME_BOX;
+    if (point_in_rect(x, y, (172 + TSET_SHIFT), 18, 276, 30)) return TSHIT_NAME_BOX;
 
-    if (point_in_rect(x, y, 172, 58, 24, 32)) return TSHIT_HH_DEC;
-    if (point_in_rect(x, y, 198, 58, 34, 32)) return TSHIT_HH_BOX;
-    if (point_in_rect(x, y, 234, 58, 24, 32)) return TSHIT_HH_INC;
+    if (point_in_rect(x, y, (172 + TSET_SHIFT), 58, 24, 32)) return TSHIT_HH_DEC;
+    if (point_in_rect(x, y, (198 + TSET_SHIFT), 58, 34, 32)) return TSHIT_HH_BOX;
+    if (point_in_rect(x, y, (234 + TSET_SHIFT), 58, 24, 32)) return TSHIT_HH_INC;
 
-    if (point_in_rect(x, y, 267, 58, 24, 32)) return TSHIT_MM_DEC;
-    if (point_in_rect(x, y, 293, 58, 34, 32)) return TSHIT_MM_BOX;
-    if (point_in_rect(x, y, 329, 58, 24, 32)) return TSHIT_MM_INC;
+    if (point_in_rect(x, y, (267 + TSET_SHIFT), 58, 24, 32)) return TSHIT_MM_DEC;
+    if (point_in_rect(x, y, (293 + TSET_SHIFT), 58, 34, 32)) return TSHIT_MM_BOX;
+    if (point_in_rect(x, y, (329 + TSET_SHIFT), 58, 24, 32)) return TSHIT_MM_INC;
 
-    if (point_in_rect(x, y, 362, 58, 24, 32)) return TSHIT_SS_DEC;
-    if (point_in_rect(x, y, 388, 58, 34, 32)) return TSHIT_SS_BOX;
-    if (point_in_rect(x, y, 424, 58, 24, 32)) return TSHIT_SS_INC;
+    if (point_in_rect(x, y, (362 + TSET_SHIFT), 58, 24, 32)) return TSHIT_SS_DEC;
+    if (point_in_rect(x, y, (388 + TSET_SHIFT), 58, 34, 32)) return TSHIT_SS_BOX;
+    if (point_in_rect(x, y, (424 + TSET_SHIFT), 58, 24, 32)) return TSHIT_SS_INC;
 
-    if (point_in_rect(x, y, 390, 100, 58, 28)) return TSHIT_SHOW_NAME_TOGGLE;
-    if (point_in_rect(x, y, 390, 138, 58, 28)) return TSHIT_SHOW_SEC_TOGGLE;
-    if (point_in_rect(x, y, 390, 176, 58, 28)) return TSHIT_NOTIFY_TOGGLE;
-    if (point_in_rect(x, y, 390, 214, 58, 28)) return TSHIT_SHOW_TOOLTIP_TOGGLE;
-    if (point_in_rect(x, y, 172, 252, 276, 30)) return TSHIT_MSG_BOX;
+    if (point_in_rect(x, y, (390 + TSET_SHIFT), 100, 58, 28)) return TSHIT_SHOW_NAME_TOGGLE;
+    if (point_in_rect(x, y, (390 + TSET_SHIFT), 138, 58, 28)) return TSHIT_SHOW_SEC_TOGGLE;
+    if (point_in_rect(x, y, (390 + TSET_SHIFT), 176, 58, 28)) return TSHIT_NOTIFY_TOGGLE;
+    if (point_in_rect(x, y, (390 + TSET_SHIFT), 214, 58, 28)) return TSHIT_SHOW_TOOLTIP_TOGGLE;
+    if (point_in_rect(x, y, (172 + TSET_SHIFT), 252, 276, 30)) return TSHIT_MSG_BOX;
 
-    if (point_in_rect(x, y, 172, 296, 32, 32)) return TSHIT_FONT_PREV;
-    if (point_in_rect(x, y, 208, 296, 204, 32)) return TSHIT_FONT_BOX;
-    if (point_in_rect(x, y, 416, 296, 32, 32)) return TSHIT_FONT_NEXT;
+    if (point_in_rect(x, y, (172 + TSET_SHIFT), 296, 32, 32)) return TSHIT_FONT_PREV;
+    if (point_in_rect(x, y, (208 + TSET_SHIFT), 296, 204, 32)) return TSHIT_FONT_BOX;
+    if (point_in_rect(x, y, (416 + TSET_SHIFT), 296, 32, 32)) return TSHIT_FONT_NEXT;
 
-    if (point_in_rect(x, y, 314, 338, 34, 32)) return TSHIT_SIZE_DEC;
-    if (point_in_rect(x, y, 414, 338, 34, 32)) return TSHIT_SIZE_INC;
+    if (point_in_rect(x, y, (314 + TSET_SHIFT), 338, 34, 32)) return TSHIT_SIZE_DEC;
+    if (point_in_rect(x, y, (414 + TSET_SHIFT), 338, 34, 32)) return TSHIT_SIZE_INC;
 
-    if (point_in_rect(x, y, 346, 382, 102, 30)) return TSHIT_TEXT_HEX;
-    for (int i = 0; i < 8; i++) {
-        if (point_in_rect(x, y, 172 + i * 35, 416, 28, 22)) {
+    if (point_in_rect(x, y, (346 + TSET_SHIFT), 382, 102, 30)) return TSHIT_TEXT_HEX;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 416,
+                          SWATCH_W, 22)) {
             return TSHIT_TEXT_SWATCH_BASE + i;
         }
     }
 
-    if (point_in_rect(x, y, 346, 450, 102, 30)) return TSHIT_BG_HEX;
-    for (int i = 0; i < 8; i++) {
-        if (point_in_rect(x, y, 172 + i * 35, 484, 28, 22)) {
+    if (point_in_rect(x, y, (346 + TSET_SHIFT), 450, 102, 30)) return TSHIT_BG_HEX;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 484,
+                          SWATCH_W, 22)) {
             return TSHIT_BG_SWATCH_BASE + i;
         }
     }
 
-    if (point_in_rect(x, y, 314, 520, 34, 30)) return TSHIT_OPACITY_DEC;
-    if (point_in_rect(x, y, 414, 520, 34, 30)) return TSHIT_OPACITY_INC;
+    if (point_in_rect(x, y, (314 + TSET_SHIFT), 520, 34, 30)) return TSHIT_OPACITY_DEC;
+    if (point_in_rect(x, y, (414 + TSET_SHIFT), 520, 34, 30)) return TSHIT_OPACITY_INC;
 
     if (point_in_rect(x, y, 20, 562, 172, 32)) return TSHIT_COPY_CLOCK_BTN;
-    if (point_in_rect(x, y, 350, 562, 98, 32)) return TSHIT_CLOSE_BTN;
+    if (point_in_rect(x, y, (350 + TSET_SHIFT), 562, 98, 32)) return TSHIT_CLOSE_BTN;
 
     return TSHIT_NONE;
 }
@@ -186,11 +195,11 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
 
     // Row 1: Name text input
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             172, 18, 276, 30, 7.0f, input_bg, 1.0f, 1,
+                             (172 + TSET_SHIFT), 18, 276, 30, 7.0f, input_bg, 1.0f, 1,
                              tsd->focus == TS_FOCUS_NAME ? accent : btn_border);
 
     // Row 2: Duration HH : MM : SS
-    int gx[3] = {172, 267, 362};
+    int gx[3] = {(172 + TSET_SHIFT), (267 + TSET_SHIFT), (362 + TSET_SHIFT)};
     int dec_h[3] = {TSHIT_HH_DEC, TSHIT_MM_DEC, TSHIT_SS_DEC};
     int box_h[3] = {TSHIT_HH_BOX, TSHIT_MM_BOX, TSHIT_SS_BOX};
     int inc_h[3] = {TSHIT_HH_INC, TSHIT_MM_INC, TSHIT_SS_INC};
@@ -210,98 +219,98 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
     }
 
     // Row 3, 4, 5: Switches + Notification Message input
-    draw_switch_pill(tsd->canvas, 390, 100, p->show_name,
+    draw_switch_pill(tsd->canvas, (390 + TSET_SHIFT), 100, p->show_name,
                      tsd->hover_id == TSHIT_SHOW_NAME_TOGGLE, accent);
-    draw_switch_pill(tsd->canvas, 390, 138, p->show_seconds,
+    draw_switch_pill(tsd->canvas, (390 + TSET_SHIFT), 138, p->show_seconds,
                      tsd->hover_id == TSHIT_SHOW_SEC_TOGGLE, accent);
-    draw_switch_pill(tsd->canvas, 390, 176, p->notify,
+    draw_switch_pill(tsd->canvas, (390 + TSET_SHIFT), 176, p->notify,
                      tsd->hover_id == TSHIT_NOTIFY_TOGGLE, accent);
-    draw_switch_pill(tsd->canvas, 390, 214, p->show_tooltip,
+    draw_switch_pill(tsd->canvas, (390 + TSET_SHIFT), 214, p->show_tooltip,
                      tsd->hover_id == TSHIT_SHOW_TOOLTIP_TOGGLE, accent);
 
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             172, 252, 276, 30, 7.0f, input_bg, 1.0f, 1,
+                             (172 + TSET_SHIFT), 252, 276, 30, 7.0f, input_bg, 1.0f, 1,
                              tsd->focus == TS_FOCUS_MSG ? accent : btn_border);
 
     // Row 6: Font Family
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             172, 296, 32, 32, 7.0f,
+                             (172 + TSET_SHIFT), 296, 32, 32, 7.0f,
                              tsd->hover_id == TSHIT_FONT_PREV ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             208, 296, 204, 32, 7.0f,
+                             (208 + TSET_SHIFT), 296, 204, 32, 7.0f,
                              tsd->hover_id == TSHIT_FONT_BOX ? btn_hover : btn_bg,
                              1.0f, 1, tsd->dropdown_open ? accent : btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             416, 296, 32, 32, 7.0f,
+                             (416 + TSET_SHIFT), 296, 32, 32, 7.0f,
                              tsd->hover_id == TSHIT_FONT_NEXT ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
 
     // Row 7: Font Size
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             314, 338, 34, 32, 7.0f,
+                             (314 + TSET_SHIFT), 338, 34, 32, 7.0f,
                              tsd->hover_id == TSHIT_SIZE_DEC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             352, 338, 58, 32, 7.0f, input_bg, 1.0f, 1, 0x3b3b42U);
+                             (352 + TSET_SHIFT), 338, 58, 32, 7.0f, input_bg, 1.0f, 1, 0x3b3b42U);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             414, 338, 34, 32, 7.0f,
+                             (414 + TSET_SHIFT), 338, 34, 32, 7.0f,
                              tsd->hover_id == TSHIT_SIZE_INC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
 
     // Row 8: Text Color
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             346, 382, 102, 30, 7.0f, input_bg, 1.0f, 1,
+                             (346 + TSET_SHIFT), 382, 102, 30, 7.0f, input_bg, 1.0f, 1,
                              tsd->focus == TS_FOCUS_TEXT_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             353, 389, 16, 16, 5.0f,
+                             (353 + TSET_SHIFT), 389, 16, 16, 5.0f,
                              hex_to_rgb_u32(st->text_color), 1.0f, 1, 0x606068U);
-    for (int i = 0; i < 8; i++) {
-        int sx = 172 + i * 35;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        int sx = SWATCH_X0 + i * SWATCH_STEP;
         int sel = (strcasecmp(st->text_color, k_ts_text_swatches[i]) == 0);
         int hov = (tsd->hover_id == TSHIT_TEXT_SWATCH_BASE + i);
         if (sel || hov) {
             canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                     sx - 2, 414, 32, 26, 7.0f,
+                                     sx - 2, 414, SWATCH_W + 4, 26, 7.0f,
                                      sel ? accent : 0x686872U, 1.0f, 0, 0);
         }
         canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                 sx, 416, 28, 22, 5.0f,
+                                 sx, 416, SWATCH_W, 22, 5.0f,
                                  hex_to_rgb_u32(k_ts_text_swatches[i]),
                                  1.0f, 1, 0x484850U);
     }
 
     // Row 9: Background Color
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             346, 450, 102, 30, 7.0f, input_bg, 1.0f, 1,
+                             (346 + TSET_SHIFT), 450, 102, 30, 7.0f, input_bg, 1.0f, 1,
                              tsd->focus == TS_FOCUS_BG_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             353, 457, 16, 16, 5.0f,
+                             (353 + TSET_SHIFT), 457, 16, 16, 5.0f,
                              hex_to_rgb_u32(st->bg_color), 1.0f, 1, 0x606068U);
-    for (int i = 0; i < 8; i++) {
-        int sx = 172 + i * 35;
+    for (int i = 0; i < SWATCH_COUNT; i++) {
+        int sx = SWATCH_X0 + i * SWATCH_STEP;
         int sel = (strcasecmp(st->bg_color, k_ts_bg_swatches[i]) == 0);
         int hov = (tsd->hover_id == TSHIT_BG_SWATCH_BASE + i);
         if (sel || hov) {
             canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                     sx - 2, 482, 32, 26, 7.0f,
+                                     sx - 2, 482, SWATCH_W + 4, 26, 7.0f,
                                      sel ? accent : 0x686872U, 1.0f, 0, 0);
         }
         canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                 sx, 484, 28, 22, 5.0f,
+                                 sx, 484, SWATCH_W, 22, 5.0f,
                                  hex_to_rgb_u32(k_ts_bg_swatches[i]),
                                  1.0f, 1, 0x484850U);
     }
 
     // Row 10: Opacity
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             314, 520, 34, 30, 7.0f,
+                             (314 + TSET_SHIFT), 520, 34, 30, 7.0f,
                              tsd->hover_id == TSHIT_OPACITY_DEC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             352, 520, 58, 30, 7.0f, input_bg, 1.0f, 1, 0x3b3b42U);
+                             (352 + TSET_SHIFT), 520, 58, 30, 7.0f, input_bg, 1.0f, 1, 0x3b3b42U);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             414, 520, 34, 30, 7.0f,
+                             (414 + TSET_SHIFT), 520, 34, 30, 7.0f,
                              tsd->hover_id == TSHIT_OPACITY_INC ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
 
@@ -311,7 +320,7 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
                              tsd->hover_id == TSHIT_COPY_CLOCK_BTN ? btn_hover : btn_bg,
                              1.0f, 1, btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                             350, 562, 98, 32, 7.0f,
+                             (350 + TSET_SHIFT), 562, 98, 32, 7.0f,
                              tsd->hover_id == TSHIT_CLOSE_BTN ? 0x4892eeU : accent,
                              1.0f, 0, 0);
 
@@ -319,7 +328,7 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
     if (tsd->dropdown_open) {
         int dd_h = TS_DROPDOWN_ROWS * TS_DROPDOWN_ROW_H + 8;
         canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                 172, 331, 276, dd_h, 9.0f,
+                                 (172 + TSET_SHIFT), 331, 276, dd_h, 9.0f,
                                  0x2a2a30U, 0.99f, 1, accent);
         for (int r = 0; r < TS_DROPDOWN_ROWS; r++) {
             int idx = tsd->dropdown_scroll + r;
@@ -328,7 +337,7 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
             if (idx == tsd->font_idx || r == tsd->dropdown_hover) {
                 uint32_t hl = (r == tsd->dropdown_hover) ? accent : 0x3a3a44U;
                 canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                         176, ry, 258, TS_DROPDOWN_ROW_H - 2,
+                                         (176 + TSET_SHIFT), ry, 258, TS_DROPDOWN_ROW_H - 2,
                                          6.0f, hl, 1.0f, 0, 0);
             }
         }
@@ -339,7 +348,7 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
             int max_sc = tsd->font_count - TS_DROPDOWN_ROWS;
             int thumb_y = 337 + ((track_h - thumb_h) * tsd->dropdown_scroll) / max_sc;
             canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
-                                     439, thumb_y, 5, thumb_h, 2.5f,
+                                     (439 + TSET_SHIFT), thumb_y, 5, thumb_h, 2.5f,
                                      0x70707cU, 1.0f, 0, 0);
         }
     }
@@ -347,11 +356,11 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
     if (tsd->focus == TS_FOCUS_NAME) {
         text_edit_draw_selection(&tsd->edit, d, tsd->font_ui,
                                  tsd->canvas, TSET_W, TSET_H,
-                                 182, 18, 256, 30, 0x3584e4U);
+                                 (182 + TSET_SHIFT), 18, 256, 30, 0x3584e4U);
     } else if (tsd->focus == TS_FOCUS_MSG) {
         text_edit_draw_selection(&tsd->edit, d, tsd->font_ui,
                                  tsd->canvas, TSET_W, TSET_H,
-                                 182, 252, 256, 30, 0x3584e4U);
+                                 (182 + TSET_SHIFT), 252, 256, 30, 0x3584e4U);
     }
 
     blit_rgb_canvas(d, tsd->pix, tsd->gc, tsd->visual, tsd->depth,
@@ -386,10 +395,10 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
     // Row 1: Name text
     if (tsd->focus == TS_FOCUS_NAME) {
         text_edit_draw(&tsd->edit, d, tsd->draw, &tsd->col_text,
-                       tsd->font_ui, 182, 18, 256, 30);
+                       tsd->font_ui, (182 + TSET_SHIFT), 18, 256, 30);
     } else {
         draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
-                            182, 18, 256, 30, p->name);
+                            (182 + TSET_SHIFT), 18, 256, 30, p->name);
     }
 
     // Row 2: Duration HH:MM:SS
@@ -407,52 +416,52 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
                            gx[g] + 62, 58, 24, 32, "+");
     }
     draw_centered_text(d, tsd->draw, &tsd->col_muted, tsd->font_bold,
-                       258, 58, 9, 32, ":");
+                       (258 + TSET_SHIFT), 58, 9, 32, ":");
     draw_centered_text(d, tsd->draw, &tsd->col_muted, tsd->font_bold,
-                       353, 58, 9, 32, ":");
+                       (353 + TSET_SHIFT), 58, 9, 32, ":");
 
     // Row 3, 4, 5 captions & custom message
     draw_truncated_text(d, tsd->draw, &tsd->col_muted, tsd->font_ui,
-                        344, 100, 42, 28,
+                        (344 + TSET_SHIFT), 100, 42, 28,
                         tr(lang, p->show_name ? STR_ON : STR_OFF));
     draw_truncated_text(d, tsd->draw, &tsd->col_muted, tsd->font_ui,
-                        344, 138, 42, 28,
+                        (344 + TSET_SHIFT), 138, 42, 28,
                         tr(lang, p->show_seconds ? STR_ON : STR_OFF));
     draw_truncated_text(d, tsd->draw, &tsd->col_muted, tsd->font_ui,
-                        344, 176, 42, 28,
+                        (344 + TSET_SHIFT), 176, 42, 28,
                         tr(lang, p->notify ? STR_ON : STR_OFF));
     draw_truncated_text(d, tsd->draw, &tsd->col_muted, tsd->font_ui,
-                        344, 214, 42, 28,
+                        (344 + TSET_SHIFT), 214, 42, 28,
                         tr(lang, p->show_tooltip ? STR_ON : STR_OFF));
 
     if (p->notify_msg[0] == '\0' && tsd->focus != TS_FOCUS_MSG) {
         draw_truncated_text(d, tsd->draw, &tsd->col_muted, tsd->font_ui,
-                            182, 252, 256, 30, tr(lang, STR_AUTO_MSG));
+                            (182 + TSET_SHIFT), 252, 256, 30, tr(lang, STR_AUTO_MSG));
     } else if (tsd->focus == TS_FOCUS_MSG) {
         text_edit_draw(&tsd->edit, d, tsd->draw, &tsd->col_text,
-                       tsd->font_ui, 182, 252, 256, 30);
+                       tsd->font_ui, (182 + TSET_SHIFT), 252, 256, 30);
     } else {
         draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
-                            182, 252, 256, 30, p->notify_msg);
+                            (182 + TSET_SHIFT), 252, 256, 30, p->notify_msg);
     }
 
     // Row 6: Font Family
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                       172, 296, 32, 32, "<");
+                       (172 + TSET_SHIFT), 296, 32, 32, "<");
     draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
-                        218, 296, 186, 32, st->font_family);
+                        (218 + TSET_SHIFT), 296, 186, 32, st->font_family);
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                       416, 296, 32, 32, ">");
+                       (416 + TSET_SHIFT), 296, 32, 32, ">");
 
     if (!tsd->dropdown_open) {
         char sz_s[16];
         snprintf(sz_s, sizeof(sz_s), "%d", st->font_size);
         draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                           314, 338, 34, 32, "-");
+                           (314 + TSET_SHIFT), 338, 34, 32, "-");
         draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
-                           352, 338, 58, 32, sz_s);
+                           (352 + TSET_SHIFT), 338, 58, 32, sz_s);
         draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                           414, 338, 34, 32, "+");
+                           (414 + TSET_SHIFT), 338, 34, 32, "+");
 
         char th_disp[12], bh_disp[12];
         snprintf(th_disp, sizeof(th_disp), "%s%s",
@@ -462,16 +471,16 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
                  tsd->bg_hex_buf,
                  tsd->focus == TS_FOCUS_BG_HEX ? "|" : "");
         draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_mono,
-                            375, 382, 70, 30, th_disp);
+                            (375 + TSET_SHIFT), 382, 70, 30, th_disp);
         draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_mono,
-                            375, 450, 70, 30, bh_disp);
+                            (375 + TSET_SHIFT), 450, 70, 30, bh_disp);
     } else {
         for (int r = 0; r < TS_DROPDOWN_ROWS; r++) {
             int idx = tsd->dropdown_scroll + r;
             if (idx >= tsd->font_count) break;
             int ry = 335 + r * TS_DROPDOWN_ROW_H;
             draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
-                                186, ry, 244, TS_DROPDOWN_ROW_H - 2,
+                                (186 + TSET_SHIFT), ry, 244, TS_DROPDOWN_ROW_H - 2,
                                 tsd->fonts[idx]);
         }
     }
@@ -480,17 +489,17 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
     char op_s[16];
     snprintf(op_s, sizeof(op_s), "%d%%", st->opacity_pct);
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                       314, 520, 34, 30, "-");
+                       (314 + TSET_SHIFT), 520, 34, 30, "-");
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
-                       352, 520, 58, 30, op_s);
+                       (352 + TSET_SHIFT), 520, 58, 30, op_s);
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                       414, 520, 34, 30, "+");
+                       (414 + TSET_SHIFT), 520, 34, 30, "+");
 
     // Bottom buttons
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_ui,
                        20, 562, 172, 32, tr(lang, STR_COPY_CLOCK_STYLE));
     draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
-                       350, 562, 98, 32, tr(lang, STR_CLOSE));
+                       (350 + TSET_SHIFT), 562, 98, 32, tr(lang, STR_CLOSE));
 
     XCopyArea(d, tsd->pix, tsd->win, tsd->gc, 0, 0, TSET_W, TSET_H, 0, 0);
     XFlush(d);
@@ -734,7 +743,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         }
         if (edit_field_focused(tsd) &&
             text_edit_handle_motion(&tsd->edit, d, tsd->font_ui,
-                                    e.xmotion.x - 182,
+                                    e.xmotion.x - (182 + TSET_SHIFT),
                                     e.xmotion.state)) {
             render_timer_settings_dialog(d, tsd, lang);
             return TSET_CHG_NONE;
@@ -742,7 +751,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         if (tsd->dropdown_open) {
             int dd_h = TS_DROPDOWN_ROWS * TS_DROPDOWN_ROW_H + 8;
             int nh = -1;
-            if (point_in_rect(e.xmotion.x, e.xmotion.y, 176, 335, 258, dd_h - 8)) {
+            if (point_in_rect(e.xmotion.x, e.xmotion.y, (176 + TSET_SHIFT), 335, 258, dd_h - 8)) {
                 int r = (e.xmotion.y - 335) / TS_DROPDOWN_ROW_H;
                 if (r >= 0 && r < TS_DROPDOWN_ROWS &&
                     tsd->dropdown_scroll + r < tsd->font_count) {
@@ -788,17 +797,17 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
                     tsd->dropdown_scroll = ns;
                     render_timer_settings_dialog(d, tsd, lang);
                 }
-            } else if (point_in_rect(bx, by, 172, 54, 86, 40)) {
+            } else if (point_in_rect(bx, by, (172 + TSET_SHIFT), 54, 86, 40)) {
                 tsd->dur_hh = (tsd->dur_hh + step + 100) % 100;
                 sync_duration_to_working(tsd);
                 chg |= TSET_CHG_META;
                 render_timer_settings_dialog(d, tsd, lang);
-            } else if (point_in_rect(bx, by, 267, 54, 86, 40)) {
+            } else if (point_in_rect(bx, by, (267 + TSET_SHIFT), 54, 86, 40)) {
                 tsd->dur_mm = (tsd->dur_mm + step + 60) % 60;
                 sync_duration_to_working(tsd);
                 chg |= TSET_CHG_META;
                 render_timer_settings_dialog(d, tsd, lang);
-            } else if (point_in_rect(bx, by, 362, 54, 86, 40)) {
+            } else if (point_in_rect(bx, by, (362 + TSET_SHIFT), 54, 86, 40)) {
                 tsd->dur_ss = (tsd->dur_ss + step + 60) % 60;
                 sync_duration_to_working(tsd);
                 chg |= TSET_CHG_META;
@@ -845,7 +854,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
 
         if (tsd->dropdown_open) {
             int dd_h = TS_DROPDOWN_ROWS * TS_DROPDOWN_ROW_H + 8;
-            if (point_in_rect(bx, by, 176, 335, 258, dd_h - 8)) {
+            if (point_in_rect(bx, by, (176 + TSET_SHIFT), 335, 258, dd_h - 8)) {
                 int r = (by - 335) / TS_DROPDOWN_ROW_H;
                 int idx = tsd->dropdown_scroll + r;
                 if (r >= 0 && r < TS_DROPDOWN_ROWS && idx < tsd->font_count) {
@@ -856,7 +865,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
                 }
                 tsd->dropdown_open = 0;
                 tsd->dropdown_hover = -1;
-            } else if (point_in_rect(bx, by, 435, 335, 13, dd_h - 8) &&
+            } else if (point_in_rect(bx, by, (435 + TSET_SHIFT), 335, 13, dd_h - 8) &&
                        tsd->font_count > TS_DROPDOWN_ROWS) {
                 int max_sc = tsd->font_count - TS_DROPDOWN_ROWS;
                 int ns = ((by - 335) * max_sc) / (dd_h - 12);
@@ -877,7 +886,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
             tsd->focus = TS_FOCUS_NAME;
             text_edit_bind(&tsd->edit, p->name, sizeof(p->name));
             text_edit_handle_press(&tsd->edit, d, tsd->font_ui,
-                                   bx - 182, by, e.xbutton.state,
+                                   bx - (182 + TSET_SHIFT), by, e.xbutton.state,
                                    e.xbutton.time);
         } else if (hit == TSHIT_HH_DEC) {
             tsd->dur_hh = (tsd->dur_hh + 99) % 100;
@@ -926,7 +935,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
             text_edit_bind(&tsd->edit, p->notify_msg,
                            sizeof(p->notify_msg));
             text_edit_handle_press(&tsd->edit, d, tsd->font_ui,
-                                   bx - 182, by, e.xbutton.state,
+                                   bx - (182 + TSET_SHIFT), by, e.xbutton.state,
                                    e.xbutton.time);
         } else if (hit == TSHIT_FONT_PREV && tsd->font_count > 0) {
             int idx = (tsd->font_idx <= 0)
@@ -964,13 +973,13 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         } else if (hit == TSHIT_BG_HEX) {
             tsd->focus = TS_FOCUS_BG_HEX;
         } else if (hit >= TSHIT_TEXT_SWATCH_BASE &&
-                   hit < TSHIT_TEXT_SWATCH_BASE + 8) {
+                   hit < TSHIT_TEXT_SWATCH_BASE + SWATCH_COUNT) {
             strcpy(st->text_color,
                    k_ts_text_swatches[hit - TSHIT_TEXT_SWATCH_BASE]);
             strcpy(tsd->text_hex_buf, st->text_color);
             chg |= TSET_CHG_COLOR;
         } else if (hit >= TSHIT_BG_SWATCH_BASE &&
-                   hit < TSHIT_BG_SWATCH_BASE + 8) {
+                   hit < TSHIT_BG_SWATCH_BASE + SWATCH_COUNT) {
             strcpy(st->bg_color,
                    k_ts_bg_swatches[hit - TSHIT_BG_SWATCH_BASE]);
             strcpy(tsd->bg_hex_buf, st->bg_color);

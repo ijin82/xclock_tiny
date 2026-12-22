@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 #ifndef XCLOCK_TINY_VERSION
-#define XCLOCK_TINY_VERSION "v0.10.1"
+#define XCLOCK_TINY_VERSION "v0.10.2"
 #endif
 
 #define DEFAULT_FONT_FAMILY "Cascadia Code"
@@ -25,6 +25,12 @@
 
 #define MAX_ACTIVE_TIMERS 10
 #define MAX_TIMER_PRESETS 32
+#define DEFAULT_TIMERS_WIDTH 512
+#define DEFAULT_TIMERS_HEIGHT 442
+#define MIN_TIMERS_WIDTH 480
+#define MIN_TIMERS_HEIGHT 354
+#define MAX_TIMERS_WIDTH 2048
+#define MAX_TIMERS_HEIGHT 1600
 
 typedef struct {
     char font_family[128];
@@ -42,6 +48,8 @@ typedef struct {
     int quick_mm;
     int quick_ss;
     int quick_show_sec;
+    int timers_w;
+    int timers_h;
 } AppConfig;
 
 typedef struct {

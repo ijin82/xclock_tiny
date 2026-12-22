@@ -4,8 +4,8 @@
 #include "app.h"
 #include "ewmh.h"
 
-#define TIMERS_W 512
-#define TIMERS_H 442
+#define TIMERS_W DEFAULT_TIMERS_WIDTH
+#define TIMERS_H DEFAULT_TIMERS_HEIGHT
 
 #define TIMERS_ACT_NONE           0
 #define TIMERS_ACT_PRESETS_DIRTY  (1 << 0)
@@ -13,6 +13,7 @@
 #define TIMERS_ACT_EDIT_PRESET    (1 << 2)
 #define TIMERS_ACT_DELETED_PRESET (1 << 3)
 #define TIMERS_ACT_RESET_PRESETS  (1 << 4)
+#define TIMERS_ACT_SIZE_CHANGED   (1 << 5)
 
 typedef enum {
     TFOCUS_NONE = 0,
@@ -47,6 +48,8 @@ typedef struct {
     int scroll;
     int hover_id;
     int drag_idx;
+    int width;
+    int height;
 } TimersDialog;
 
 void timers_dialog_init(TimersDialog *td);

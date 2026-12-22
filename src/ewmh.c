@@ -57,6 +57,16 @@ void update_locked_size_hints(Display *d, Window w,
     XSetWMNormalHints(d, w, &hints);
 }
 
+void update_resizable_size_hints(Display *d, Window w,
+                                 int min_width, int min_height) {
+    XSizeHints hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.flags = PMinSize;
+    hints.min_width = min_width;
+    hints.min_height = min_height;
+    XSetWMNormalHints(d, w, &hints);
+}
+
 void ewmh_set_window_title_utf8(Display *d, Window w, const EwmhAtoms *atoms,
                                 const char *ascii_fallback,
                                 const char *utf8_title) {

@@ -20,7 +20,7 @@ Designed to keep the current time, active keyboard layout, and countdown timers 
 - **Built-in live Settings dialog & EN/RU UI switcher:** right-click the clock to switch interface language (`English` / `Russian`) on the fly, toggle layout visibility, and customize font family, font size, text/background colors, and opacity in real time.
 - **Multi-timer countdown overlays & preset manager:**
   - Run up to **10 simultaneous** floating countdown timer pills inside the same single process (`CLOCK_MONOTONIC`).
-  - Quick arbitrary `HH:MM:SS` launcher + curated default presets (`Break` 5m, `15m`, `25m`, `Focus` 40m in `#4cc9f0` blue, `Water` 45m, `1h`), with `+ New Preset`, `Edit`, `Copy` (duplicate), and `Delete`. The quick timer remembers its last duration and `Show Seconds` state.
+  - Quick arbitrary `HH:MM:SS` launcher + curated default presets (`Break` 5m, `15m`, `25m`, `Focus` 40m in `#4cc9f0` blue, `Water` 45m, `1h`), with `+ New Preset`, `Edit`, `Copy` (duplicate), and `Delete`. The dialog is resizable and remembers its width and height. The quick timer remembers its last duration and `Show Seconds` state.
   - Presets can be reordered by dragging their rows; `Reset Presets` restores the default preset set.
   - Individual per-preset visual & notification settings: custom UTF-8/Cyrillic name, duration, `Show Name` on pill, `Show Seconds` (`MM:SS` / `HH:MM:SS` vs distraction-free minute display such as `10` or `1:05`), optional `Show Tooltip` (timer name on hover, off by default), font/size/colors/opacity, and GNOME desktop notifications with custom message.
   - Timer name and message fields support cursor navigation, selection, double-click select-all, `Ctrl+C` / `Ctrl+X` / `Ctrl+V` clipboard operations, and `Ctrl+Z` undo.
@@ -91,7 +91,7 @@ make release             # package dist/xclock-tiny-v*-linux-*.tar.gz + .sha256
 
 ### Configuration Files
 
-- `~/.config/xclock-tiny/config` (or `$XDG_CONFIG_HOME/xclock-tiny/config`) — UI language (`en`/`ru`), font family & size, keyboard layout visibility, text/background colors, opacity, and the quick timer's last duration/`Show Seconds` state.
+- `~/.config/xclock-tiny/config` (or `$XDG_CONFIG_HOME/xclock-tiny/config`) — UI language (`en`/`ru`), font family & size, keyboard layout visibility, text/background colors, opacity, the quick timer's last duration/`Show Seconds` state, and the Timers dialog size.
 - `~/.config/xclock-tiny/timers.conf` — saved timer presets (name, duration, display & notification options, per-preset style, and remembered window coordinates).
 - `~/.local/state/xclock-tiny/position` (or `$XDG_STATE_HOME/xclock-tiny/position`) — saved main clock coordinates.
 

@@ -30,6 +30,8 @@ void update_locked_size_hints(Display *d, Window w,
                               int win_x, int win_y,
                               int width, int height,
                               int set_position);
+void update_resizable_size_hints(Display *d, Window w,
+                                 int min_width, int min_height);
 
 void ewmh_configure_overlay_window(Display *d, Window w, const EwmhAtoms *atoms,
                                    const char *title, int has_argb,

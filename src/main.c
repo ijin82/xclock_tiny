@@ -654,6 +654,14 @@ int main(int argc, char **argv) {
                 if (tact & TIMERS_ACT_PRESETS_DIRTY) {
                     presets_dirty = 1;
                 }
+                if (tact & TIMERS_ACT_SIZE_CHANGED) {
+                    if (cfg.timers_w != timers_dlg.width ||
+                        cfg.timers_h != timers_dlg.height) {
+                        cfg.timers_w = timers_dlg.width;
+                        cfg.timers_h = timers_dlg.height;
+                        cfg_dirty = 1;
+                    }
+                }
                 if ((tact & TIMERS_ACT_DELETED_PRESET) && act_pid > 0) {
                     if (timer_settings.win != None &&
                         timer_settings.target_preset_id == act_pid) {

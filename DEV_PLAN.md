@@ -137,6 +137,7 @@ Core design goal: preserve the ultra-low ~1 MB memory footprint and single-binar
   - Add `Timers...` to the main clock right-click menu, `--timers` CLI flag, and GNOME `.desktop` action.
   - Top quick-start bar: arbitrary `HH : MM : SS` duration selector, `Show Seconds` toggle, and `Start` button (inheriting the main clock's current visual style).
   - Minimalist preset list below (no cluttered running-status table; active timers are stopped via right-click `Stop Timer` on their pills).
+  - The dialog is resizable; its width and height are persisted in `config`, and extra height shows more preset rows.
 - [x] **Curated default presets & preset lifecycle (`~/.config/xclock-tiny/timers.conf`)**
   - Ship out-of-the-box presets on first run:
     - `Break` (`00:05:00`)

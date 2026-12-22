@@ -326,6 +326,8 @@ void set_default_config(AppConfig *cfg) {
     cfg->quick_mm = 5;
     cfg->quick_ss = 0;
     cfg->quick_show_sec = 1;
+    cfg->timers_w = DEFAULT_TIMERS_WIDTH;
+    cfg->timers_h = DEFAULT_TIMERS_HEIGHT;
 }
 
 static void trim_whitespace(char *s) {
@@ -416,6 +418,16 @@ void load_config(AppConfig *cfg) {
             }
         } else if (strcmp(key, "quick_show_sec") == 0) {
             cfg->quick_show_sec = (atoi(val) != 0);
+        } else if (strcmp(key, "timers_w") == 0) {
+            int v = atoi(val);
+            if (v >= MIN_TIMERS_WIDTH && v <= MAX_TIMERS_WIDTH) {
+                cfg->timers_w = v;
+            }
+        } else if (strcmp(key, "timers_h") == 0) {
+            int v = atoi(val);
+            if (v >= MIN_TIMERS_HEIGHT && v <= MAX_TIMERS_HEIGHT) {
+                cfg->timers_h = v;
+            }
         }
     }
     fclose(fp);
@@ -455,7 +467,9 @@ void save_config(const AppConfig *cfg) {
                      "quick_hh=%d\n"
                      "quick_mm=%d\n"
                      "quick_ss=%d\n"
-                     "quick_show_sec=%d\n",
+                     "quick_show_sec=%d\n"
+                     "timers_w=%d\n"
+                     "timers_h=%d\n",
                      ui_lang_code(cfg->lang),
                      cfg->style.font_family,
                      cfg->style.font_size,
@@ -466,7 +480,9 @@ void save_config(const AppConfig *cfg) {
                      cfg->quick_hh,
                      cfg->quick_mm,
                      cfg->quick_ss,
-                     cfg->quick_show_sec ? 1 : 0) > 0;
+                     cfg->quick_show_sec ? 1 : 0,
+                     cfg->timers_w,
+                     cfg->timers_h) > 0;
     if (ok && fclose(fp) == 0) {
         rename(tmp_path, path);
     } else {

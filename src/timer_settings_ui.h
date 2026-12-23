@@ -12,6 +12,8 @@
 #define TSET_CHG_META  (1 << 0)
 #define TSET_CHG_FONT  (1 << 1)
 #define TSET_CHG_COLOR (1 << 2)
+#define TSET_CHG_PICKER_TEXT (1 << 3)
+#define TSET_CHG_PICKER_BG   (1 << 4)
 
 typedef enum {
     TS_FOCUS_NONE = 0,
@@ -52,6 +54,7 @@ typedef struct {
     int dur_ss;
     int typed_digits;
     TextEdit edit;
+    TextEditHexColor hex;
 
     char **fonts;
     int font_count;

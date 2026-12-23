@@ -72,8 +72,19 @@ static int timers_visible_rows(const TimersDialog *td) {
     return rows;
 }
 
+static int timers_quick_start_width(const TimersDialog *td) {
+    int width = td->width - 344;
+    if (width > 134) {
+        width = 134;
+    }
+    if (width < 90) {
+        width = 90;
+    }
+    return width;
+}
+
 static int timers_quick_start_x(const TimersDialog *td) {
-    return td->width - 162;
+    return td->width - 28 - timers_quick_start_width(td);
 }
 
 static int timers_new_preset_x(const TimersDialog *td) {
@@ -162,7 +173,8 @@ static int timers_hit_test(const TimersDialog *td,
     if (point_in_rect(x, y, 250, 48, 36, 34)) return THIT_SS_BOX;
     if (point_in_rect(x, y, 288, 48, 24, 34)) return THIT_SS_INC;
 
-    if (point_in_rect(x, y, timers_quick_start_x(td), 48, 134, 34)) {
+    if (point_in_rect(x, y, timers_quick_start_x(td), 48,
+                      timers_quick_start_width(td), 34)) {
         return THIT_QUICK_START;
     }
     if (point_in_rect(x, y, 28,  90, 225, 28)) return THIT_QUICK_SEC_TOGGLE;
@@ -293,7 +305,8 @@ void render_timers_dialog(Display *d, TimersDialog *td,
                               ? 0x3b3b44U
                               : (td->hover_id == THIT_QUICK_START ? accent_hover : accent);
     canvas_draw_rounded_rect(td->canvas, td->width, td->height,
-                             timers_quick_start_x(td), 48, 134, 34, 7.0f,
+                             timers_quick_start_x(td), 48,
+                             timers_quick_start_width(td), 34, 7.0f,
                              qstart_col, 1.0f, 0, 0);
 
     uint32_t sw_col = td->quick_show_sec ? accent : 0x464650U;
@@ -412,7 +425,7 @@ void render_timers_dialog(Display *d, TimersDialog *td,
     draw_centered_text(d, td->draw,
                        can_start ? &td->col_text : &td->col_muted,
                        td->font_bold, timers_quick_start_x(td),
-                       48, 134, 34,
+                       48, timers_quick_start_width(td), 34,
                        tr(lang, STR_START));
 
     draw_truncated_text(d, td->draw, &td->col_muted, td->font_ui,

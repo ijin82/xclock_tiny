@@ -17,7 +17,7 @@ Designed to keep the current time, active keyboard layout, and countdown timers 
   - Native compositor-driven dragging across monitors (`_NET_WM_MOVERESIZE`) with automatic position persistence.
   - Never steals keyboard focus from active windows or games; includes an optional **Click-Through** HUD mode (`-c`) for the main clock.
 - **Crisp 32-bit ARGB visuals:** anti-aliased rounded pill background with adjustable opacity while keeping the foreground text 100% opaque and sharp.
-- **Built-in live Settings dialog & EN/RU UI switcher:** right-click the clock to switch interface language (`English` / `Russian`) on the fly, toggle layout visibility, and customize font family, font size, text/background colors, and opacity in real time.
+- **Built-in live Settings dialog & EN/RU UI switcher:** right-click the clock to switch interface language (`English` / `Russian`) on the fly, toggle layout visibility, and customize font family, font size, text/background colors, and opacity in real time. Click the color preview square next to a text/background hex field to open a compact HSV color picker with a saturation/value area, hue slider, hex input, and preview.
 - **Multi-timer countdown overlays & preset manager:**
   - Run up to **10 simultaneous** floating countdown timer pills inside the same single process (`CLOCK_MONOTONIC`).
   - Quick arbitrary `HH:MM:SS` launcher + curated default presets (`Break` 5m, `15m`, `25m`, `Focus` 40m in `#4cc9f0` blue, `Water` 45m, `1h`), with `+ New Preset`, `Edit`, `Copy` (duplicate), and `Delete`. The dialog is resizable and remembers its width and height. The quick timer remembers its last duration and `Show Seconds` state.
@@ -84,6 +84,8 @@ make release             # package dist/xclock-tiny-v*-linux-*.tar.gz + .sha256
 - **Countdown Timer Pills:**
   - **Left click + drag** — move independently (saved per preset automatically).
   - **Right click** — open timer menu (**Pause / Resume**, **Restart**, **Timer Settings...**, **Stop Timer**).
+- **Color preview square (Settings / Timer Settings):**
+  - **Left click** — open the color picker for that text/background color.
 - **GNOME Application Icon:**
   - **Left click** toggles the clock on or off.
   - **Right click** opens quick actions: **Timers...**, **Settings...**, **Start in Normal Mode**, **Start in Click-Through Mode**, and **Quit Clock**.

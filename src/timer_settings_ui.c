@@ -58,6 +58,8 @@ enum {
     TSHIT_FONT_NEXT,
     TSHIT_SIZE_DEC,
     TSHIT_SIZE_INC,
+    TSHIT_TEXT_COLOR_SQUARE,
+    TSHIT_BG_COLOR_SQUARE,
     TSHIT_TEXT_HEX,
     TSHIT_BG_HEX,
     TSHIT_OPACITY_DEC,
@@ -75,6 +77,8 @@ void timer_settings_dialog_init(TimerSettingsDialog *tsd) {
     tsd->target_active_idx = -1;
     tsd->dropdown_hover = -1;
     text_edit_init(&tsd->edit, NULL);
+    tsd->hex.target = NULL;
+    tsd->hex.changed = 0;
 }
 
 static int point_in_rect(int px, int py, int rx, int ry, int rw, int rh) {
@@ -113,6 +117,7 @@ static int tset_hit_test(const TimerSettingsDialog *tsd, int x, int y) {
     if (point_in_rect(x, y, (314 + TSET_SHIFT), 338, 34, 32)) return TSHIT_SIZE_DEC;
     if (point_in_rect(x, y, (414 + TSET_SHIFT), 338, 34, 32)) return TSHIT_SIZE_INC;
 
+    if (point_in_rect(x, y, (353 + TSET_SHIFT), 389, 16, 16)) return TSHIT_TEXT_COLOR_SQUARE;
     if (point_in_rect(x, y, (346 + TSET_SHIFT), 382, 102, 30)) return TSHIT_TEXT_HEX;
     for (int i = 0; i < SWATCH_COUNT; i++) {
         if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 416,
@@ -121,6 +126,7 @@ static int tset_hit_test(const TimerSettingsDialog *tsd, int x, int y) {
         }
     }
 
+    if (point_in_rect(x, y, (353 + TSET_SHIFT), 457, 16, 16)) return TSHIT_BG_COLOR_SQUARE;
     if (point_in_rect(x, y, (346 + TSET_SHIFT), 450, 102, 30)) return TSHIT_BG_HEX;
     for (int i = 0; i < SWATCH_COUNT; i++) {
         if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 484,
@@ -161,6 +167,12 @@ static int edit_field_focused(const TimerSettingsDialog *tsd) {
     return tsd->focus == TS_FOCUS_NAME || tsd->focus == TS_FOCUS_MSG;
 }
 
+static int edit_any_text_focused(const TimerSettingsDialog *tsd) {
+    return edit_field_focused(tsd) ||
+           tsd->focus == TS_FOCUS_TEXT_HEX ||
+           tsd->focus == TS_FOCUS_BG_HEX;
+}
+
 static void draw_switch_pill(uint32_t *canvas, int x, int y, int on,
                              int hovered, uint32_t accent) {
     uint32_t bg = on ? accent : (hovered ? 0x52525cU : 0x45454eU);
@@ -185,6 +197,9 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
     }
     if (edit_field_focused(tsd)) {
         text_edit_update_scroll(&tsd->edit, d, tsd->font_ui, 256);
+    } else if (tsd->focus == TS_FOCUS_TEXT_HEX ||
+               tsd->focus == TS_FOCUS_BG_HEX) {
+        text_edit_update_scroll(&tsd->edit, d, tsd->font_mono, 70);
     }
 
     const uint32_t btn_bg = 0x323238U;
@@ -264,7 +279,10 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
                              tsd->focus == TS_FOCUS_TEXT_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
                              (353 + TSET_SHIFT), 389, 16, 16, 5.0f,
-                             hex_to_rgb_u32(st->text_color), 1.0f, 1, 0x606068U);
+                             hex_to_rgb_u32(st->text_color), 1.0f, 1,
+                             tsd->hover_id == TSHIT_TEXT_COLOR_SQUARE
+                                 ? accent
+                                 : 0x606068U);
     for (int i = 0; i < SWATCH_COUNT; i++) {
         int sx = SWATCH_X0 + i * SWATCH_STEP;
         int sel = (strcasecmp(st->text_color, k_ts_text_swatches[i]) == 0);
@@ -286,7 +304,10 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
                              tsd->focus == TS_FOCUS_BG_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(tsd->canvas, TSET_W, TSET_H,
                              (353 + TSET_SHIFT), 457, 16, 16, 5.0f,
-                             hex_to_rgb_u32(st->bg_color), 1.0f, 1, 0x606068U);
+                             hex_to_rgb_u32(st->bg_color), 1.0f, 1,
+                             tsd->hover_id == TSHIT_BG_COLOR_SQUARE
+                                 ? accent
+                                 : 0x606068U);
     for (int i = 0; i < SWATCH_COUNT; i++) {
         int sx = SWATCH_X0 + i * SWATCH_STEP;
         int sel = (strcasecmp(st->bg_color, k_ts_bg_swatches[i]) == 0);
@@ -361,6 +382,14 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
         text_edit_draw_selection(&tsd->edit, d, tsd->font_ui,
                                  tsd->canvas, TSET_W, TSET_H,
                                  (182 + TSET_SHIFT), 252, 256, 30, 0x3584e4U);
+    } else if (tsd->focus == TS_FOCUS_TEXT_HEX) {
+        text_edit_draw_selection(&tsd->edit, d, tsd->font_mono,
+                                 tsd->canvas, TSET_W, TSET_H,
+                                 (375 + TSET_SHIFT), 382, 70, 30, 0x3584e4U);
+    } else if (tsd->focus == TS_FOCUS_BG_HEX) {
+        text_edit_draw_selection(&tsd->edit, d, tsd->font_mono,
+                                 tsd->canvas, TSET_W, TSET_H,
+                                 (375 + TSET_SHIFT), 450, 70, 30, 0x3584e4U);
     }
 
     blit_rgb_canvas(d, tsd->pix, tsd->gc, tsd->visual, tsd->depth,
@@ -463,17 +492,22 @@ void render_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd,
         draw_centered_text(d, tsd->draw, &tsd->col_text, tsd->font_bold,
                            (414 + TSET_SHIFT), 338, 34, 32, "+");
 
-        char th_disp[12], bh_disp[12];
-        snprintf(th_disp, sizeof(th_disp), "%s%s",
-                 tsd->text_hex_buf,
-                 tsd->focus == TS_FOCUS_TEXT_HEX ? "|" : "");
-        snprintf(bh_disp, sizeof(bh_disp), "%s%s",
-                 tsd->bg_hex_buf,
-                 tsd->focus == TS_FOCUS_BG_HEX ? "|" : "");
-        draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_mono,
-                            (375 + TSET_SHIFT), 382, 70, 30, th_disp);
-        draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_mono,
-                            (375 + TSET_SHIFT), 450, 70, 30, bh_disp);
+        if (tsd->focus == TS_FOCUS_TEXT_HEX) {
+            text_edit_draw(&tsd->edit, d, tsd->draw, &tsd->col_text,
+                           tsd->font_mono, (375 + TSET_SHIFT), 382, 70, 30);
+        } else {
+            draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_mono,
+                                (375 + TSET_SHIFT), 382, 70, 30,
+                                tsd->text_hex_buf);
+        }
+        if (tsd->focus == TS_FOCUS_BG_HEX) {
+            text_edit_draw(&tsd->edit, d, tsd->draw, &tsd->col_text,
+                           tsd->font_mono, (375 + TSET_SHIFT), 450, 70, 30);
+        } else {
+            draw_truncated_text(d, tsd->draw, &tsd->col_text, tsd->font_mono,
+                                (375 + TSET_SHIFT), 450, 70, 30,
+                                tsd->bg_hex_buf);
+        }
     } else {
         for (int r = 0; r < TS_DROPDOWN_ROWS; r++) {
             int idx = tsd->dropdown_scroll + r;
@@ -509,6 +543,8 @@ void close_timer_settings_dialog(Display *d, TimerSettingsDialog *tsd) {
     if (tsd->win == None) {
         return;
     }
+    text_edit_unbind(&tsd->edit);
+    tsd->hex.changed = 0;
     if (tsd->xic) {
         XDestroyIC(tsd->xic);
         tsd->xic = NULL;
@@ -716,6 +752,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         return TSET_CHG_NONE;
     }
     text_edit_set_clipboard(&tsd->edit, clipboard);
+    tsd->hex.edited = 0;
 
     XEvent e = *orig_ev;
     TimerPreset *p = &tsd->working;
@@ -744,6 +781,14 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         if (edit_field_focused(tsd) &&
             text_edit_handle_motion(&tsd->edit, d, tsd->font_ui,
                                     e.xmotion.x - (182 + TSET_SHIFT),
+                                    e.xmotion.state)) {
+            render_timer_settings_dialog(d, tsd, lang);
+            return TSET_CHG_NONE;
+        }
+        if ((tsd->focus == TS_FOCUS_TEXT_HEX ||
+             tsd->focus == TS_FOCUS_BG_HEX) &&
+            text_edit_handle_motion(&tsd->edit, d, tsd->font_mono,
+                                    e.xmotion.x - (375 + TSET_SHIFT),
                                     e.xmotion.state)) {
             render_timer_settings_dialog(d, tsd, lang);
             return TSET_CHG_NONE;
@@ -844,15 +889,17 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
             return TSET_CHG_NONE;
         }
 
-        if (tsd->focus == TS_FOCUS_TEXT_HEX) {
-            strcpy(tsd->text_hex_buf, st->text_color);
-        } else if (tsd->focus == TS_FOCUS_BG_HEX) {
-            strcpy(tsd->bg_hex_buf, st->bg_color);
-        }
-        tsd->focus = TS_FOCUS_NONE;
-        tsd->typed_digits = 0;
+        TimerSetFocus old_focus = tsd->focus;
 
         if (tsd->dropdown_open) {
+            if (old_focus == TS_FOCUS_TEXT_HEX) {
+                strcpy(tsd->text_hex_buf, st->text_color);
+            } else if (old_focus == TS_FOCUS_BG_HEX) {
+                strcpy(tsd->bg_hex_buf, st->bg_color);
+            }
+            tsd->focus = TS_FOCUS_NONE;
+            tsd->typed_digits = 0;
+            tsd->hex.changed = 0;
             int dd_h = TS_DROPDOWN_ROWS * TS_DROPDOWN_ROW_H + 8;
             if (point_in_rect(bx, by, (176 + TSET_SHIFT), 335, 258, dd_h - 8)) {
                 int r = (by - 335) / TS_DROPDOWN_ROW_H;
@@ -882,9 +929,23 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         }
 
         int hit = tset_hit_test(tsd, bx, by);
+        int keep_hex =
+            (old_focus == TS_FOCUS_TEXT_HEX && hit == TSHIT_TEXT_HEX) ||
+            (old_focus == TS_FOCUS_BG_HEX && hit == TSHIT_BG_HEX);
+        if (old_focus == TS_FOCUS_TEXT_HEX && !keep_hex) {
+            strcpy(tsd->text_hex_buf, st->text_color);
+        } else if (old_focus == TS_FOCUS_BG_HEX && !keep_hex) {
+            strcpy(tsd->bg_hex_buf, st->bg_color);
+        }
+        tsd->focus = TS_FOCUS_NONE;
+        tsd->typed_digits = 0;
+        tsd->hex.changed = 0;
+
         if (hit == TSHIT_NAME_BOX) {
             tsd->focus = TS_FOCUS_NAME;
+            tsd->hex.target = NULL;
             text_edit_bind(&tsd->edit, p->name, sizeof(p->name));
+            text_edit_set_callbacks(&tsd->edit, NULL, NULL, NULL);
             text_edit_handle_press(&tsd->edit, d, tsd->font_ui,
                                    bx - (182 + TSET_SHIFT), by, e.xbutton.state,
                                    e.xbutton.time);
@@ -932,8 +993,10 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
             chg |= TSET_CHG_META;
         } else if (hit == TSHIT_MSG_BOX) {
             tsd->focus = TS_FOCUS_MSG;
+            tsd->hex.target = NULL;
             text_edit_bind(&tsd->edit, p->notify_msg,
                            sizeof(p->notify_msg));
+            text_edit_set_callbacks(&tsd->edit, NULL, NULL, NULL);
             text_edit_handle_press(&tsd->edit, d, tsd->font_ui,
                                    bx - (182 + TSET_SHIFT), by, e.xbutton.state,
                                    e.xbutton.time);
@@ -968,10 +1031,30 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
         } else if (hit == TSHIT_SIZE_INC && st->font_size < MAX_FONT_SIZE) {
             st->font_size++;
             chg |= TSET_CHG_FONT;
+        } else if (hit == TSHIT_TEXT_COLOR_SQUARE) {
+            chg |= TSET_CHG_PICKER_TEXT;
+        } else if (hit == TSHIT_BG_COLOR_SQUARE) {
+            chg |= TSET_CHG_PICKER_BG;
         } else if (hit == TSHIT_TEXT_HEX) {
             tsd->focus = TS_FOCUS_TEXT_HEX;
+            tsd->hex.target = st->text_color;
+            text_edit_bind(&tsd->edit, tsd->text_hex_buf,
+                           sizeof(tsd->text_hex_buf));
+            text_edit_set_callbacks(&tsd->edit, text_edit_hex_input_filter,
+                                    text_edit_hex_changed, &tsd->hex);
+            text_edit_handle_press(&tsd->edit, d, tsd->font_mono,
+                                   bx - (375 + TSET_SHIFT), by,
+                                   e.xbutton.state, e.xbutton.time);
         } else if (hit == TSHIT_BG_HEX) {
             tsd->focus = TS_FOCUS_BG_HEX;
+            tsd->hex.target = st->bg_color;
+            text_edit_bind(&tsd->edit, tsd->bg_hex_buf,
+                           sizeof(tsd->bg_hex_buf));
+            text_edit_set_callbacks(&tsd->edit, text_edit_hex_input_filter,
+                                    text_edit_hex_changed, &tsd->hex);
+            text_edit_handle_press(&tsd->edit, d, tsd->font_mono,
+                                   bx - (375 + TSET_SHIFT), by,
+                                   e.xbutton.state, e.xbutton.time);
         } else if (hit >= TSHIT_TEXT_SWATCH_BASE &&
                    hit < TSHIT_TEXT_SWATCH_BASE + SWATCH_COUNT) {
             strcpy(st->text_color,
@@ -1007,7 +1090,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
             return TSET_CHG_NONE;
         }
 
-        if (!edit_field_focused(tsd)) {
+        if (!edit_any_text_focused(tsd)) {
             text_edit_unbind(&tsd->edit);
         }
 
@@ -1048,6 +1131,7 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
                 strcpy(tsd->bg_hex_buf, st->bg_color);
                 tsd->focus = TS_FOCUS_NONE;
                 tsd->typed_digits = 0;
+                tsd->hex.changed = 0;
                 text_edit_unbind(&tsd->edit);
                 render_timer_settings_dialog(d, tsd, lang);
             } else {
@@ -1126,46 +1210,21 @@ int timer_settings_dialog_handle_event(Display *d, TimerSettingsDialog *tsd,
 
         // Hex color entry
         if (tsd->focus == TS_FOCUS_TEXT_HEX || tsd->focus == TS_FOCUS_BG_HEX) {
-            char *hbuf = (tsd->focus == TS_FOCUS_TEXT_HEX)
-                             ? tsd->text_hex_buf
-                             : tsd->bg_hex_buf;
-            char *target = (tsd->focus == TS_FOCUS_TEXT_HEX)
-                               ? st->text_color
-                               : st->bg_color;
-            size_t hlen = strlen(hbuf);
-
-            if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_Tab) {
-                strcpy(hbuf, target);
+            int result = text_edit_handle_key(&tsd->edit, ks, kbuf, klen,
+                                              e.xkey.state);
+            if (tsd->hex.changed) {
+                tsd->hex.changed = 0;
+                chg |= TSET_CHG_COLOR;
+            }
+            tsd->hex.edited = 0;
+            if (result & TEXT_EDIT_KEY_LEAVE_FIELD) {
+                if (tsd->focus == TS_FOCUS_TEXT_HEX) {
+                    strcpy(tsd->text_hex_buf, st->text_color);
+                } else {
+                    strcpy(tsd->bg_hex_buf, st->bg_color);
+                }
                 tsd->focus = TS_FOCUS_NONE;
-            } else if ((e.xkey.state & ControlMask) &&
-                       (ks == XK_u || ks == XK_U)) {
-                strcpy(hbuf, "#");
-            } else if (ks == XK_BackSpace) {
-                if (hlen > 1) {
-                    hbuf[hlen - 1] = '\0';
-                }
-            } else if (klen > 0) {
-                for (int i = 0; i < klen; i++) {
-                    unsigned char ch = (unsigned char)kbuf[i];
-                    if (ch == '#' && hlen <= 1) {
-                        strcpy(hbuf, "#");
-                        hlen = 1;
-                    } else if (isxdigit(ch)) {
-                        if (hlen == 0 || hlen == 7) {
-                            hbuf[0] = '#';
-                            hbuf[1] = '\0';
-                            hlen = 1;
-                        }
-                        if (hlen < 7) {
-                            hbuf[hlen++] = (char)tolower(ch);
-                            hbuf[hlen] = '\0';
-                        }
-                    }
-                }
-                if (strlen(hbuf) == 7) {
-                    strcpy(target, hbuf);
-                    chg |= TSET_CHG_COLOR;
-                }
+                text_edit_unbind(&tsd->edit);
             }
             render_timer_settings_dialog(d, tsd, lang);
             return chg;

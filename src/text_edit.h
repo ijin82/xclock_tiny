@@ -18,7 +18,20 @@ typedef struct {
     int sel;
 } TextEditUndoState;
 
+typedef struct TextEdit TextEdit;
+
+typedef int (*TextEditInputFilter)(void *userdata, TextEdit *te,
+                                   const char *in, int in_len,
+                                   char *out, int out_cap);
+typedef void (*TextEditChangedFn)(void *userdata, TextEdit *te);
+
 typedef struct {
+    char *target;
+    int changed;
+    int edited;
+} TextEditHexColor;
+
+struct TextEdit {
     char *text;
     size_t cap;
     Clipboard *clipboard;
@@ -32,10 +45,19 @@ typedef struct {
     char *paste_target;
     TextEditUndoState undo[TEXT_EDIT_UNDO_DEPTH];
     int undo_count;
-} TextEdit;
+    TextEditInputFilter input_filter;
+    TextEditChangedFn on_changed;
+    void *callback_data;
+};
 
 void text_edit_init(TextEdit *te, Clipboard *clipboard);
 void text_edit_set_clipboard(TextEdit *te, Clipboard *clipboard);
+void text_edit_set_callbacks(TextEdit *te, TextEditInputFilter input_filter,
+                             TextEditChangedFn on_changed, void *userdata);
+int text_edit_hex_input_filter(void *userdata, TextEdit *te,
+                               const char *in, int in_len,
+                               char *out, int out_cap);
+void text_edit_hex_changed(void *userdata, TextEdit *te);
 void text_edit_bind(TextEdit *te, char *text, size_t cap);
 void text_edit_unbind(TextEdit *te);
 

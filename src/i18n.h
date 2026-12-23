@@ -27,6 +27,13 @@ typedef enum {
     STR_OFF,
     STR_RESET_DEFAULTS,
     STR_CLOSE,
+    STR_COLOR_PICKER_TITLE,
+    STR_COLOR_PICKER_TITLE_ASCII,
+    STR_HUE,
+    STR_HEX,
+    STR_PREVIEW,
+    STR_OK,
+    STR_CANCEL,
 
     // Prepared for Phases 8-10 (Countdown Timers)
     STR_PAUSE,

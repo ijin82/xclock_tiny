@@ -2,6 +2,7 @@
 
 #include "app.h"
 #include "clipboard.h"
+#include "color_picker.h"
 #include "config.h"
 #include "ewmh.h"
 #include "i18n.h"
@@ -30,6 +31,14 @@
 
 static volatile sig_atomic_t g_running = 1;
 
+typedef enum {
+    PICKER_TARGET_NONE = 0,
+    PICKER_TARGET_SETTINGS_TEXT,
+    PICKER_TARGET_SETTINGS_BG,
+    PICKER_TARGET_TSET_TEXT,
+    PICKER_TARGET_TSET_BG
+} PickerTarget;
+
 typedef struct {
     int preset_id;
     int duration_sec;
@@ -38,6 +47,42 @@ typedef struct {
 static void handle_signal(int sig) {
     (void)sig;
     g_running = 0;
+}
+
+static void apply_timer_settings_change(Display *d, AppConfig *cfg,
+                                        TimerPresetList *presets,
+                                        int *presets_dirty,
+                                        TimersDialog *timers_dlg,
+                                        TimerManager *timers,
+                                        TimerSettingsDialog *tsd,
+                                        int tchg) {
+    if (tchg == TSET_CHG_NONE) {
+        return;
+    }
+    int rfont = (tchg & TSET_CHG_FONT) != 0;
+    int rcol = (tchg & TSET_CHG_COLOR) != 0;
+
+    if (tsd->target_preset_id > 0) {
+        TimerPreset *sp = preset_list_find_by_id(presets,
+                                                 tsd->target_preset_id);
+        if (sp) {
+            int hp = sp->has_saved_pos;
+            int sx = sp->saved_x;
+            int sy = sp->saved_y;
+            *sp = tsd->working;
+            sp->has_saved_pos = hp;
+            sp->saved_x = sx;
+            sp->saved_y = sy;
+            *presets_dirty = 1;
+            if (timers_dlg->win != None) {
+                render_timers_dialog(d, timers_dlg, cfg, presets);
+            }
+            timer_manager_apply_preset_update(timers, sp->id, sp, rfont, rcol);
+        }
+    } else if (tsd->target_active_idx >= 0) {
+        timer_manager_apply_slot_update(timers, tsd->target_active_idx,
+                                        &tsd->working, rfont, rcol);
+    }
 }
 
 static void print_usage(const char *prog) {
@@ -441,6 +486,10 @@ int main(int argc, char **argv) {
     TimerSettingsDialog timer_settings;
     timer_settings_dialog_init(&timer_settings);
 
+    ColorPickerDialog color_picker;
+    color_picker_dialog_init(&color_picker);
+    PickerTarget picker_target = PICKER_TARGET_NONE;
+
     TimerManager timers;
     timer_manager_init(&timers);
 
@@ -505,12 +554,28 @@ int main(int argc, char **argv) {
                 } else if (timer_settings.win != None &&
                            e.xclient.window == timer_settings.win) {
                     close_timer_settings_dialog(d, &timer_settings);
+                    if (color_picker.win != None &&
+                        (picker_target == PICKER_TARGET_TSET_TEXT ||
+                         picker_target == PICKER_TARGET_TSET_BG)) {
+                        close_color_picker_dialog(d, &color_picker);
+                        picker_target = PICKER_TARGET_NONE;
+                    }
                 } else if (timers_dlg.win != None &&
                            e.xclient.window == timers_dlg.win) {
                     close_timers_dialog(d, &timers_dlg);
                 } else if (settings.win != None &&
                            e.xclient.window == settings.win) {
                     close_settings_dialog(d, &settings);
+                    if (color_picker.win != None &&
+                        (picker_target == PICKER_TARGET_SETTINGS_TEXT ||
+                         picker_target == PICKER_TARGET_SETTINGS_BG)) {
+                        close_color_picker_dialog(d, &color_picker);
+                        picker_target = PICKER_TARGET_NONE;
+                    }
+                } else if (color_picker.win != None &&
+                           e.xclient.window == color_picker.win) {
+                    close_color_picker_dialog(d, &color_picker);
+                    picker_target = PICKER_TARGET_NONE;
                 } else if (e.xclient.window == cs.w) {
                     g_running = 0;
                 }
@@ -602,13 +667,32 @@ int main(int argc, char **argv) {
             // 3. Settings dialog events
             if (settings.win != None && e.xany.window == settings.win) {
                 int chg = settings_dialog_handle_event(d, &atoms, &settings,
-                                                       &cfg, &e);
+                                                       &cfg, &e, &clipboard);
+                if (chg &
+                    (SETTINGS_CHG_PICKER_TEXT | SETTINGS_CHG_PICKER_BG)) {
+                    if (color_picker.win == None) {
+                        int text_picker =
+                            (chg & SETTINGS_CHG_PICKER_TEXT) != 0;
+                        picker_target = text_picker
+                                            ? PICKER_TARGET_SETTINGS_TEXT
+                                            : PICKER_TARGET_SETTINGS_BG;
+                        open_color_picker_dialog(
+                            d, cs.screen, root, &atoms, settings.win,
+                            &color_picker, cfg.lang,
+                            text_picker ? cfg.style.text_color
+                                        : cfg.style.bg_color);
+                    }
+                    chg &= ~(SETTINGS_CHG_PICKER_TEXT |
+                             SETTINGS_CHG_PICKER_BG);
+                }
                 if (chg != SETTINGS_CHG_NONE) {
                     if (chg & SETTINGS_CHG_LANG) {
                         timers_dialog_update_lang(d, &atoms, &timers_dlg,
                                                   &cfg, &presets);
                         timer_settings_dialog_update_lang(
                             d, &atoms, &timer_settings, cfg.lang);
+                        color_picker_dialog_update_lang(
+                            d, &atoms, &color_picker, cfg.lang);
                     }
                     if (chg & SETTINGS_CHG_LAYOUT) {
                         if (cfg.show_layout) {
@@ -631,6 +715,12 @@ int main(int argc, char **argv) {
                         force_redraw = 1;
                     }
                     cfg_dirty = 1;
+                }
+                if (settings.win == None && color_picker.win != None &&
+                    (picker_target == PICKER_TARGET_SETTINGS_TEXT ||
+                     picker_target == PICKER_TARGET_SETTINGS_BG)) {
+                    close_color_picker_dialog(d, &color_picker);
+                    picker_target = PICKER_TARGET_NONE;
                 }
                 continue;
             }
@@ -688,6 +778,13 @@ int main(int argc, char **argv) {
                                         win_x, win_y, cs.metrics.height,
                                         &launch_p);
                 }
+                if (timer_settings.win == None &&
+                    color_picker.win != None &&
+                    (picker_target == PICKER_TARGET_TSET_TEXT ||
+                     picker_target == PICKER_TARGET_TSET_BG)) {
+                    close_color_picker_dialog(d, &color_picker);
+                    picker_target = PICKER_TARGET_NONE;
+                }
                 continue;
             }
 
@@ -698,49 +795,176 @@ int main(int argc, char **argv) {
                 int tchg = TSET_CHG_NONE;
                 if (e.xany.window == clipboard.win) {
                     int cres = clipboard_handle_event(&clipboard, &e);
-                    if (cres == CLIPBOARD_EVENT_PASTED) {
+                    int settings_pasted =
+                        (settings.win != None && settings.hex.edited);
+                    int picker_pasted =
+                        (color_picker.win != None &&
+                         color_picker.hex_state.edited);
+                    if (settings_pasted) {
+                        int color_changed = settings.hex.changed;
+                        settings.hex.changed = 0;
+                        settings.hex.edited = 0;
+                        render_settings_dialog(d, &settings, &cfg);
+                        if (color_changed) {
+                            refresh_pill_appearance(&cs, &cfg.style,
+                                                    cfg.show_layout, win_x,
+                                                    win_y, s_t, current_layout,
+                                                    0, 1);
+                            force_redraw = 1;
+                            cfg_dirty = 1;
+                        }
+                    }
+                    if (picker_pasted) {
+                        color_picker.hex_state.changed = 0;
+                        color_picker.hex_state.edited = 0;
+                        render_color_picker_dialog(d, &color_picker);
+                    }
+                    if (cres == CLIPBOARD_EVENT_PASTED && !settings_pasted &&
+                        !picker_pasted) {
                         tchg = TSET_CHG_META;
+                        if (timer_settings.hex.changed) {
+                            tchg |= TSET_CHG_COLOR;
+                            timer_settings.hex.changed = 0;
+                        }
+                        timer_settings.hex.edited = 0;
                         render_timer_settings_dialog(d, &timer_settings,
                                                      cfg.lang);
                     }
+                    if (settings.win != None) {
+                        settings.hex.edited = 0;
+                    }
+                    if (color_picker.win != None) {
+                        color_picker.hex_state.edited = 0;
+                    }
+                    timer_settings.hex.edited = 0;
                 } else {
                     tchg = timer_settings_dialog_handle_event(
                         d, &timer_settings, &cfg, &e, &clipboard);
                 }
-                if (tchg != TSET_CHG_NONE) {
-                    int rfont = (tchg & TSET_CHG_FONT) != 0;
-                    int rcol = (tchg & TSET_CHG_COLOR) != 0;
-
-                    if (timer_settings.target_preset_id > 0) {
-                        TimerPreset *sp = preset_list_find_by_id(
-                            &presets, timer_settings.target_preset_id);
-                        if (sp) {
-                            int hp = sp->has_saved_pos;
-                            int sx = sp->saved_x;
-                            int sy = sp->saved_y;
-                            *sp = timer_settings.working;
-                            sp->has_saved_pos = hp;
-                            sp->saved_x = sx;
-                            sp->saved_y = sy;
-                            presets_dirty = 1;
-                            if (timers_dlg.win != None) {
-                                render_timers_dialog(d, &timers_dlg,
-                                                     &cfg, &presets);
-                            }
-                            timer_manager_apply_preset_update(
-                                &timers, sp->id, sp, rfont, rcol);
-                        }
-                    } else if (timer_settings.target_active_idx >= 0) {
-                        timer_manager_apply_slot_update(
-                            &timers, timer_settings.target_active_idx,
-                            &timer_settings.working, rfont, rcol);
+                if (tchg & (TSET_CHG_PICKER_TEXT | TSET_CHG_PICKER_BG)) {
+                    if (color_picker.win == None) {
+                        int text_picker =
+                            (tchg & TSET_CHG_PICKER_TEXT) != 0;
+                        picker_target = text_picker
+                                            ? PICKER_TARGET_TSET_TEXT
+                                            : PICKER_TARGET_TSET_BG;
+                        open_color_picker_dialog(
+                            d, cs.screen, root, &atoms,
+                            timer_settings.win, &color_picker, cfg.lang,
+                            text_picker
+                                ? timer_settings.working.style.text_color
+                                : timer_settings.working.style.bg_color);
                     }
+                    tchg &= ~(TSET_CHG_PICKER_TEXT | TSET_CHG_PICKER_BG);
+                }
+                if (tchg != TSET_CHG_NONE) {
+                    apply_timer_settings_change(d, &cfg, &presets,
+                                                &presets_dirty, &timers_dlg,
+                                                &timers, &timer_settings,
+                                                tchg);
+                }
+                if (timer_settings.win == None &&
+                    color_picker.win != None &&
+                    (picker_target == PICKER_TARGET_TSET_TEXT ||
+                     picker_target == PICKER_TARGET_TSET_BG)) {
+                    close_color_picker_dialog(d, &color_picker);
+                    picker_target = PICKER_TARGET_NONE;
+                }
+                continue;
+            }
+
+            // 5b. Color picker dialog events
+            if (color_picker.win != None &&
+                e.xany.window == color_picker.win) {
+                int pres = color_picker_dialog_handle_event(
+                    d, &color_picker, &e, &clipboard);
+                if (pres & COLOR_PICKER_EVENT_OK) {
+                    const char *hex = color_picker.current_hex;
+                    if (picker_target == PICKER_TARGET_SETTINGS_TEXT) {
+                        strcpy(cfg.style.text_color, hex);
+                        if (settings.win != None) {
+                            strcpy(settings.text_hex_buf, hex);
+                            settings.hex.changed = 0;
+                            settings.hex.edited = 0;
+                            render_settings_dialog(d, &settings, &cfg);
+                        }
+                        refresh_pill_appearance(&cs, &cfg.style,
+                                                cfg.show_layout, win_x, win_y,
+                                                s_t, current_layout, 0, 1);
+                        force_redraw = 1;
+                        cfg_dirty = 1;
+                    } else if (picker_target == PICKER_TARGET_SETTINGS_BG) {
+                        strcpy(cfg.style.bg_color, hex);
+                        if (settings.win != None) {
+                            strcpy(settings.bg_hex_buf, hex);
+                            settings.hex.changed = 0;
+                            settings.hex.edited = 0;
+                            render_settings_dialog(d, &settings, &cfg);
+                        }
+                        refresh_pill_appearance(&cs, &cfg.style,
+                                                cfg.show_layout, win_x, win_y,
+                                                s_t, current_layout, 0, 1);
+                        force_redraw = 1;
+                        cfg_dirty = 1;
+                    } else if (picker_target == PICKER_TARGET_TSET_TEXT ||
+                               picker_target == PICKER_TARGET_TSET_BG) {
+                        if (timer_settings.win != None) {
+                            int text_picker =
+                                picker_target == PICKER_TARGET_TSET_TEXT;
+                            strcpy(text_picker
+                                       ? timer_settings.working.style.text_color
+                                       : timer_settings.working.style.bg_color,
+                                   hex);
+                            strcpy(text_picker ? timer_settings.text_hex_buf
+                                               : timer_settings.bg_hex_buf,
+                                   hex);
+                            timer_settings.hex.changed = 0;
+                            timer_settings.hex.edited = 0;
+                            render_timer_settings_dialog(d, &timer_settings,
+                                                         cfg.lang);
+                            apply_timer_settings_change(
+                                d, &cfg, &presets, &presets_dirty, &timers_dlg,
+                                &timers, &timer_settings, TSET_CHG_COLOR);
+                        }
+                    }
+                    close_color_picker_dialog(d, &color_picker);
+                    picker_target = PICKER_TARGET_NONE;
+                } else if (pres & COLOR_PICKER_EVENT_CANCEL) {
+                    close_color_picker_dialog(d, &color_picker);
+                    picker_target = PICKER_TARGET_NONE;
                 }
                 continue;
             }
 
             if (clipboard.win != None && e.xany.window == clipboard.win) {
-                clipboard_handle_event(&clipboard, &e);
+                int cres = clipboard_handle_event(&clipboard, &e);
+                if (cres == CLIPBOARD_EVENT_PASTED &&
+                    settings.win != None && settings.hex.edited) {
+                    int color_changed = settings.hex.changed;
+                    settings.hex.changed = 0;
+                    settings.hex.edited = 0;
+                    render_settings_dialog(d, &settings, &cfg);
+                    if (color_changed) {
+                        refresh_pill_appearance(&cs, &cfg.style,
+                                                cfg.show_layout, win_x, win_y,
+                                                s_t, current_layout, 0, 1);
+                        force_redraw = 1;
+                        cfg_dirty = 1;
+                    }
+                } else if (cres == CLIPBOARD_EVENT_PASTED &&
+                           color_picker.win != None &&
+                           color_picker.hex_state.edited) {
+                    color_picker.hex_state.changed = 0;
+                    color_picker.hex_state.edited = 0;
+                    render_color_picker_dialog(d, &color_picker);
+                }
+                if (settings.win != None) {
+                    settings.hex.changed = 0;
+                    settings.hex.edited = 0;
+                }
+                if (color_picker.win != None) {
+                    color_picker.hex_state.edited = 0;
+                }
                 continue;
             }
 
@@ -919,6 +1143,7 @@ int main(int argc, char **argv) {
     }
 
     close_context_menu(d, &menu, cs.visual, cs.cmap);
+    close_color_picker_dialog(d, &color_picker);
     close_timer_settings_dialog(d, &timer_settings);
     close_timers_dialog(d, &timers_dlg);
     close_settings_dialog(d, &settings);

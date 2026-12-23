@@ -177,6 +177,12 @@ static void text_edit_push_undo(TextEdit *te) {
     u->sel = te->sel;
 }
 
+static void text_edit_notify_changed(TextEdit *te) {
+    if (te && te->on_changed) {
+        te->on_changed(te->callback_data, te);
+    }
+}
+
 static int text_edit_undo(TextEdit *te) {
     if (!te || !te->text || te->undo_count <= 0) {
         return 0;
@@ -186,6 +192,7 @@ static int text_edit_undo(TextEdit *te) {
     int len = (int)strlen(te->text);
     te->cursor = edit_clamp_index(u->cursor, len);
     te->sel = (u->sel >= 0) ? edit_clamp_index(u->sel, len) : -1;
+    text_edit_notify_changed(te);
     return 1;
 }
 
@@ -211,12 +218,27 @@ static void text_edit_delete_range(TextEdit *te, int start, int end) {
             (size_t)(len - end) + 1);
     te->cursor = start;
     te->sel = -1;
+    text_edit_notify_changed(te);
 }
 
 static int text_edit_insert_bytes(TextEdit *te,
                                   const char *data, int data_len) {
     if (!te || !te->text || data_len <= 0) {
         return 0;
+    }
+    char filtered[256];
+    if (te->input_filter) {
+        int filtered_len = te->input_filter(te->callback_data, te, data,
+                                            data_len, filtered,
+                                            (int)sizeof(filtered));
+        if (filtered_len <= 0) {
+            return 0;
+        }
+        if (filtered_len > (int)sizeof(filtered)) {
+            filtered_len = (int)sizeof(filtered);
+        }
+        data = filtered;
+        data_len = filtered_len;
     }
     int len = (int)strlen(te->text);
     int start = 0;
@@ -245,6 +267,7 @@ static int text_edit_insert_bytes(TextEdit *te,
     memcpy(te->text + start, data, (size_t)data_len);
     te->cursor = start + data_len;
     te->sel = -1;
+    text_edit_notify_changed(te);
     return 1;
 }
 
@@ -377,6 +400,90 @@ void text_edit_init(TextEdit *te, Clipboard *clipboard) {
 void text_edit_set_clipboard(TextEdit *te, Clipboard *clipboard) {
     if (te) {
         te->clipboard = clipboard;
+    }
+}
+
+void text_edit_set_callbacks(TextEdit *te, TextEditInputFilter input_filter,
+                             TextEditChangedFn on_changed, void *userdata) {
+    if (!te) {
+        return;
+    }
+    te->input_filter = input_filter;
+    te->on_changed = on_changed;
+    te->callback_data = userdata;
+}
+
+int text_edit_hex_input_filter(void *userdata, TextEdit *te,
+                               const char *in, int in_len,
+                               char *out, int out_cap) {
+    (void)userdata;
+    (void)te;
+    int n = 0;
+    for (int i = 0; i < in_len && n < out_cap; i++) {
+        unsigned char ch = (unsigned char)in[i];
+        if (isxdigit(ch)) {
+            out[n++] = (char)tolower(ch);
+        }
+    }
+    return n;
+}
+
+void text_edit_hex_changed(void *userdata, TextEdit *te) {
+    TextEditHexColor *hex = (TextEditHexColor *)userdata;
+    if (!hex || !te || !te->text) {
+        return;
+    }
+    hex->edited = 1;
+    char *buf = te->text;
+    int len = (int)strlen(buf);
+    for (int i = 0; i < len; i++) {
+        if (isxdigit((unsigned char)buf[i])) {
+            buf[i] = (char)tolower((unsigned char)buf[i]);
+        }
+    }
+    if (len == 0) {
+        if (te->cap > 1) {
+            buf[0] = '#';
+            buf[1] = '\0';
+            te->cursor = 1;
+            te->sel = -1;
+            len = 1;
+        }
+    } else if (buf[0] != '#') {
+        if (len >= (int)te->cap - 1) {
+            len--;
+            buf[len] = '\0';
+            if (te->cursor > len) {
+                te->cursor = len;
+            }
+            if (te->sel > len) {
+                te->sel = len;
+            }
+        }
+        memmove(buf + 1, buf, (size_t)len + 1);
+        buf[0] = '#';
+        if (te->cursor > 0) {
+            te->cursor++;
+        } else {
+            te->cursor = 1;
+        }
+        if (te->sel >= 0) {
+            te->sel++;
+        }
+        len++;
+    }
+    if (len == 7 && buf[0] == '#' && hex->target) {
+        int valid = 1;
+        for (int i = 1; i < 7; i++) {
+            if (!isxdigit((unsigned char)buf[i])) {
+                valid = 0;
+                break;
+            }
+        }
+        if (valid && strcmp(hex->target, buf) != 0) {
+            strcpy(hex->target, buf);
+            hex->changed = 1;
+        }
     }
 }
 

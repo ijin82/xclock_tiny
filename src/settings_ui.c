@@ -20,7 +20,7 @@
 #define DROPDOWN_ROW_H 28
 #define SWATCH_COUNT 12
 #define SWATCH_X0 169
-#define SWATCH_STEP 32
+#define SWATCH_STEP 28
 #define SWATCH_W 26
 #define SETTINGS_SHIFT (SETTINGS_W - 444)
 
@@ -46,6 +46,8 @@ enum {
     HIT_SIZE_DEC,
     HIT_SIZE_INC,
     HIT_LAYOUT_TOGGLE,
+    HIT_TEXT_COLOR_SQUARE,
+    HIT_BG_COLOR_SQUARE,
     HIT_TEXT_HEX,
     HIT_BG_HEX,
     HIT_OPACITY_DEC,
@@ -61,6 +63,9 @@ void settings_dialog_init(SettingsDialog *sd) {
     sd->win = None;
     sd->pix = None;
     sd->dropdown_hover = -1;
+    text_edit_init(&sd->edit, NULL);
+    sd->hex.target = NULL;
+    sd->hex.changed = 0;
 }
 
 static int point_in_rect(int px, int py, int rx, int ry, int rw, int rh) {
@@ -83,6 +88,7 @@ static int settings_hit_test(const SettingsDialog *sd, int x, int y) {
 
     if (point_in_rect(x, y, (366 + SETTINGS_SHIFT), 154, 58, 30)) return HIT_LAYOUT_TOGGLE;
 
+    if (point_in_rect(x, y, (329 + SETTINGS_SHIFT), 207, 16, 16)) return HIT_TEXT_COLOR_SQUARE;
     if (point_in_rect(x, y, (322 + SETTINGS_SHIFT), 200, 102, 30)) return HIT_TEXT_HEX;
     for (int i = 0; i < SWATCH_COUNT; i++) {
         if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 236,
@@ -91,6 +97,7 @@ static int settings_hit_test(const SettingsDialog *sd, int x, int y) {
         }
     }
 
+    if (point_in_rect(x, y, (329 + SETTINGS_SHIFT), 281, 16, 16)) return HIT_BG_COLOR_SQUARE;
     if (point_in_rect(x, y, (322 + SETTINGS_SHIFT), 274, 102, 30)) return HIT_BG_HEX;
     for (int i = 0; i < SWATCH_COUNT; i++) {
         if (point_in_rect(x, y, SWATCH_X0 + i * SWATCH_STEP, 310,
@@ -129,6 +136,9 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
 
     for (int i = 0; i < SETTINGS_W * SETTINGS_H; i++) {
         sd->canvas[i] = 0x222226U;
+    }
+    if (sd->focus == FOCUS_TEXT_HEX || sd->focus == FOCUS_BG_HEX) {
+        text_edit_update_scroll(&sd->edit, d, sd->font_mono, 70);
     }
 
     const uint32_t btn_bg = 0x323238U;
@@ -193,7 +203,10 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                              sd->focus == FOCUS_TEXT_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
                              (329 + SETTINGS_SHIFT), 207, 16, 16, 5.0f,
-                             hex_to_rgb_u32(st->text_color), 1.0f, 1, 0x606068U);
+                             hex_to_rgb_u32(st->text_color), 1.0f, 1,
+                             sd->hover_id == HIT_TEXT_COLOR_SQUARE
+                                 ? accent
+                                 : 0x606068U);
     for (int i = 0; i < SWATCH_COUNT; i++) {
         int sx = SWATCH_X0 + i * SWATCH_STEP;
         int selected = (strcasecmp(st->text_color, k_text_swatches[i]) == 0);
@@ -215,7 +228,10 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                              sd->focus == FOCUS_BG_HEX ? accent : btn_border);
     canvas_draw_rounded_rect(sd->canvas, SETTINGS_W, SETTINGS_H,
                              (329 + SETTINGS_SHIFT), 281, 16, 16, 5.0f,
-                             hex_to_rgb_u32(st->bg_color), 1.0f, 1, 0x606068U);
+                             hex_to_rgb_u32(st->bg_color), 1.0f, 1,
+                             sd->hover_id == HIT_BG_COLOR_SQUARE
+                                 ? accent
+                                 : 0x606068U);
     for (int i = 0; i < SWATCH_COUNT; i++) {
         int sx = SWATCH_X0 + i * SWATCH_STEP;
         int selected = (strcasecmp(st->bg_color, k_bg_swatches[i]) == 0);
@@ -252,6 +268,18 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                              (326 + SETTINGS_SHIFT), 396, 98, 32, 7.0f,
                              sd->hover_id == HIT_CLOSE_BTN ? 0x4892eeU : accent,
                              1.0f, 0, 0);
+
+    if (sd->focus == FOCUS_TEXT_HEX) {
+        text_edit_draw_selection(&sd->edit, d, sd->font_mono,
+                                 sd->canvas, SETTINGS_W, SETTINGS_H,
+                                 (351 + SETTINGS_SHIFT), 200, 70, 30,
+                                 0x3584e4U);
+    } else if (sd->focus == FOCUS_BG_HEX) {
+        text_edit_draw_selection(&sd->edit, d, sd->font_mono,
+                                 sd->canvas, SETTINGS_W, SETTINGS_H,
+                                 (351 + SETTINGS_SHIFT), 274, 70, 30,
+                                 0x3584e4U);
+    }
 
     if (!sd->dropdown_open) {
         blit_rgb_canvas(d, sd->pix, sd->gc, sd->visual, sd->depth,
@@ -340,15 +368,22 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
                             (320 + SETTINGS_SHIFT), 154, 42, 30,
                             tr(lang, cfg->show_layout ? STR_ON : STR_OFF));
 
-        char th_disp[12], bh_disp[12];
-        snprintf(th_disp, sizeof(th_disp), "%s%s",
-                 sd->text_hex_buf, sd->focus == FOCUS_TEXT_HEX ? "|" : "");
-        snprintf(bh_disp, sizeof(bh_disp), "%s%s",
-                 sd->bg_hex_buf, sd->focus == FOCUS_BG_HEX ? "|" : "");
-        draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
-                            (351 + SETTINGS_SHIFT), 200, 70, 30, th_disp);
-        draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
-                            (351 + SETTINGS_SHIFT), 274, 70, 30, bh_disp);
+        if (sd->focus == FOCUS_TEXT_HEX) {
+            text_edit_draw(&sd->edit, d, sd->draw, &sd->col_text,
+                           sd->font_mono, (351 + SETTINGS_SHIFT), 200, 70, 30);
+        } else {
+            draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
+                                (351 + SETTINGS_SHIFT), 200, 70, 30,
+                                sd->text_hex_buf);
+        }
+        if (sd->focus == FOCUS_BG_HEX) {
+            text_edit_draw(&sd->edit, d, sd->draw, &sd->col_text,
+                           sd->font_mono, (351 + SETTINGS_SHIFT), 274, 70, 30);
+        } else {
+            draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
+                                (351 + SETTINGS_SHIFT), 274, 70, 30,
+                                sd->bg_hex_buf);
+        }
     } else {
         for (int r = 0; r < DROPDOWN_VISIBLE_ROWS; r++) {
             int idx = sd->dropdown_scroll + r;
@@ -362,11 +397,9 @@ void render_settings_dialog(Display *d, SettingsDialog *sd,
         }
 
         // Row 6 hex string stays completely below the dropdown (y=274)
-        char bh_disp[12];
-        snprintf(bh_disp, sizeof(bh_disp), "%s%s",
-                 sd->bg_hex_buf, sd->focus == FOCUS_BG_HEX ? "|" : "");
         draw_truncated_text(d, sd->draw, &sd->col_text, sd->font_mono,
-                            (351 + SETTINGS_SHIFT), 274, 70, 30, bh_disp);
+                            (351 + SETTINGS_SHIFT), 274, 70, 30,
+                            sd->bg_hex_buf);
     }
 
     char op_str[16];
@@ -386,6 +419,8 @@ void close_settings_dialog(Display *d, SettingsDialog *sd) {
     if (sd->win == None) {
         return;
     }
+    text_edit_unbind(&sd->edit);
+    sd->hex.changed = 0;
     if (sd->draw) {
         XftDrawDestroy(sd->draw);
         sd->draw = NULL;
@@ -476,7 +511,8 @@ void open_settings_dialog(Display *d, int screen, Window root,
                                tr(cfg->lang, STR_SETTINGS_TITLE));
 
     XSelectInput(d, sd->win,
-                 ExposureMask | ButtonPressMask | PointerMotionMask | KeyPressMask);
+                 ExposureMask | ButtonPressMask | ButtonReleaseMask |
+                 PointerMotionMask | KeyPressMask);
 
     sd->pix = XCreatePixmap(d, sd->win, SETTINGS_W, SETTINGS_H,
                             (unsigned int)sd->depth);
@@ -540,10 +576,13 @@ void open_settings_dialog(Display *d, int screen, Window root,
 
 int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
                                  SettingsDialog *sd, AppConfig *cfg,
-                                 const XEvent *orig_ev) {
+                                 const XEvent *orig_ev,
+                                 Clipboard *clipboard) {
     if (sd->win == None) {
         return SETTINGS_CHG_NONE;
     }
+    text_edit_set_clipboard(&sd->edit, clipboard);
+    sd->hex.edited = 0;
 
     XEvent e = *orig_ev;
     VisualStyle *st = &cfg->style;
@@ -558,6 +597,13 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
 
     if (e.type == MotionNotify) {
         while (XCheckTypedWindowEvent(d, sd->win, MotionNotify, &e)) {
+        }
+        if ((sd->focus == FOCUS_TEXT_HEX || sd->focus == FOCUS_BG_HEX) &&
+            text_edit_handle_motion(&sd->edit, d, sd->font_mono,
+                                    e.xmotion.x - (351 + SETTINGS_SHIFT),
+                                    e.xmotion.state)) {
+            render_settings_dialog(d, sd, cfg);
+            return SETTINGS_CHG_NONE;
         }
         if (sd->dropdown_open) {
             int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
@@ -580,6 +626,11 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
                 render_settings_dialog(d, sd, cfg);
             }
         }
+        return SETTINGS_CHG_NONE;
+    }
+
+    if (e.type == ButtonRelease) {
+        text_edit_handle_release(&sd->edit);
         return SETTINGS_CHG_NONE;
     }
 
@@ -632,14 +683,17 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
             return SETTINGS_CHG_NONE;
         }
 
-        if (sd->focus == FOCUS_TEXT_HEX) {
-            strcpy(sd->text_hex_buf, st->text_color);
-        } else if (sd->focus == FOCUS_BG_HEX) {
-            strcpy(sd->bg_hex_buf, st->bg_color);
-        }
-        sd->focus = FOCUS_NONE;
+        HexFocusField old_focus = sd->focus;
 
         if (sd->dropdown_open) {
+            if (old_focus == FOCUS_TEXT_HEX) {
+                strcpy(sd->text_hex_buf, st->text_color);
+            } else if (old_focus == FOCUS_BG_HEX) {
+                strcpy(sd->bg_hex_buf, st->bg_color);
+            }
+            sd->focus = FOCUS_NONE;
+            sd->hex.changed = 0;
+            text_edit_unbind(&sd->edit);
             int dd_h = DROPDOWN_VISIBLE_ROWS * DROPDOWN_ROW_H + 8;
             if (point_in_rect(bx, by, (173 + SETTINGS_SHIFT), 101, 238, dd_h - 8)) {
                 int r = (by - 101) / DROPDOWN_ROW_H;
@@ -668,6 +722,20 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
         }
 
         int hit = settings_hit_test(sd, bx, by);
+        int keep_hex =
+            (old_focus == FOCUS_TEXT_HEX && hit == HIT_TEXT_HEX) ||
+            (old_focus == FOCUS_BG_HEX && hit == HIT_BG_HEX);
+        if (old_focus == FOCUS_TEXT_HEX && !keep_hex) {
+            strcpy(sd->text_hex_buf, st->text_color);
+        } else if (old_focus == FOCUS_BG_HEX && !keep_hex) {
+            strcpy(sd->bg_hex_buf, st->bg_color);
+        }
+        if (!keep_hex) {
+            text_edit_unbind(&sd->edit);
+        }
+        sd->focus = FOCUS_NONE;
+        sd->hex.changed = 0;
+
         if (hit == HIT_LANG_EN && cfg->lang != LANG_EN) {
             cfg->lang = LANG_EN;
             ewmh_set_window_title_utf8(d, sd->win, atoms,
@@ -714,10 +782,30 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
         } else if (hit == HIT_LAYOUT_TOGGLE) {
             cfg->show_layout = !cfg->show_layout;
             chg |= SETTINGS_CHG_LAYOUT | SETTINGS_CHG_COLOR;
+        } else if (hit == HIT_TEXT_COLOR_SQUARE) {
+            chg |= SETTINGS_CHG_PICKER_TEXT;
+        } else if (hit == HIT_BG_COLOR_SQUARE) {
+            chg |= SETTINGS_CHG_PICKER_BG;
         } else if (hit == HIT_TEXT_HEX) {
             sd->focus = FOCUS_TEXT_HEX;
+            sd->hex.target = st->text_color;
+            text_edit_bind(&sd->edit, sd->text_hex_buf,
+                           sizeof(sd->text_hex_buf));
+            text_edit_set_callbacks(&sd->edit, text_edit_hex_input_filter,
+                                    text_edit_hex_changed, &sd->hex);
+            text_edit_handle_press(&sd->edit, d, sd->font_mono,
+                                   bx - (351 + SETTINGS_SHIFT), by,
+                                   e.xbutton.state, e.xbutton.time);
         } else if (hit == HIT_BG_HEX) {
             sd->focus = FOCUS_BG_HEX;
+            sd->hex.target = st->bg_color;
+            text_edit_bind(&sd->edit, sd->bg_hex_buf,
+                           sizeof(sd->bg_hex_buf));
+            text_edit_set_callbacks(&sd->edit, text_edit_hex_input_filter,
+                                    text_edit_hex_changed, &sd->hex);
+            text_edit_handle_press(&sd->edit, d, sd->font_mono,
+                                   bx - (351 + SETTINGS_SHIFT), by,
+                                   e.xbutton.state, e.xbutton.time);
         } else if (hit >= HIT_TEXT_SWATCH_BASE &&
                    hit < HIT_TEXT_SWATCH_BASE + SWATCH_COUNT) {
             strcpy(st->text_color, k_text_swatches[hit - HIT_TEXT_SWATCH_BASE]);
@@ -770,6 +858,8 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
                 strcpy(sd->text_hex_buf, st->text_color);
                 strcpy(sd->bg_hex_buf, st->bg_color);
                 sd->focus = FOCUS_NONE;
+                sd->hex.changed = 0;
+                text_edit_unbind(&sd->edit);
                 render_settings_dialog(d, sd, cfg);
             } else {
                 close_settings_dialog(d, sd);
@@ -778,46 +868,21 @@ int settings_dialog_handle_event(Display *d, const EwmhAtoms *atoms,
         }
 
         if (sd->focus != FOCUS_NONE) {
-            char *hbuf = (sd->focus == FOCUS_TEXT_HEX)
-                             ? sd->text_hex_buf
-                             : sd->bg_hex_buf;
-            char *target = (sd->focus == FOCUS_TEXT_HEX)
-                               ? st->text_color
-                               : st->bg_color;
-            size_t hlen = strlen(hbuf);
-
-            if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_Tab) {
-                strcpy(hbuf, target);
+            int result = text_edit_handle_key(&sd->edit, ks, kbuf, klen,
+                                              e.xkey.state);
+            if (sd->hex.changed) {
+                sd->hex.changed = 0;
+                chg |= SETTINGS_CHG_COLOR;
+            }
+            sd->hex.edited = 0;
+            if (result & TEXT_EDIT_KEY_LEAVE_FIELD) {
+                if (sd->focus == FOCUS_TEXT_HEX) {
+                    strcpy(sd->text_hex_buf, st->text_color);
+                } else {
+                    strcpy(sd->bg_hex_buf, st->bg_color);
+                }
                 sd->focus = FOCUS_NONE;
-            } else if ((e.xkey.state & ControlMask) &&
-                       (ks == XK_u || ks == XK_U)) {
-                strcpy(hbuf, "#");
-            } else if (ks == XK_BackSpace) {
-                if (hlen > 1) {
-                    hbuf[hlen - 1] = '\0';
-                }
-            } else if (klen > 0) {
-                for (int i = 0; i < klen; i++) {
-                    unsigned char ch = (unsigned char)kbuf[i];
-                    if (ch == '#' && hlen <= 1) {
-                        strcpy(hbuf, "#");
-                        hlen = 1;
-                    } else if (isxdigit(ch)) {
-                        if (hlen == 0 || hlen == 7) {
-                            hbuf[0] = '#';
-                            hbuf[1] = '\0';
-                            hlen = 1;
-                        }
-                        if (hlen < 7) {
-                            hbuf[hlen++] = (char)tolower(ch);
-                            hbuf[hlen] = '\0';
-                        }
-                    }
-                }
-                if (strlen(hbuf) == 7) {
-                    strcpy(target, hbuf);
-                    chg |= SETTINGS_CHG_COLOR;
-                }
+                text_edit_unbind(&sd->edit);
             }
             render_settings_dialog(d, sd, cfg);
             return chg;
